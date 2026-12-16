@@ -208,7 +208,9 @@ pio run -e M5stack_cardputer_cap_lora1262_companion --target mergebin
 
 The web app is a single file, `variants/m5stack_cardputer/web/index.html`. It is compressed and embedded into the firmware at build time.
 
-Every push is built by GitHub Actions (`.github/workflows/build.yml`). Pushing a tag such as `v1.2.0` also publishes a release with the firmware files.
+Release versions follow the MeshCore firmware version they are built on.
+
+Every push is built by GitHub Actions (`.github/workflows/build.yml`). Pushing a tag such as `v1.19.0` also publishes a release with the firmware files.
 
 ## Credits
 

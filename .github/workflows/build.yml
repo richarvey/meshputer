@@ -1,7 +1,7 @@
 name: Build firmware
 
 # Builds the Cardputer-Adv firmware on every push and pull request.
-# Pushing a tag like v1.2.0 also publishes a GitHub release with the firmware files.
+# Pushing a tag like v1.19.0 also publishes a GitHub release with the firmware files.
 
 on:
   push:
