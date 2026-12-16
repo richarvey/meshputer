@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeshCore Cardputer</title>
+<style>
+:root{--bg:#11151a;--panel:#1a2028;--panel2:#222a34;--line:#2e3846;--txt:#e6ebf1;--dim:#8f9bab;--acc:#ff8a1f;--ok:#4cc38a;--bad:#f0616d;--me:#2b4a6b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#1a1205;font-weight:600}
+button.warn{border-color:var(--bad);color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:0}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+label{display:block;color:var(--dim);font-size:13px;margin:8px 0 2px}
+h2{font-size:17px;margin:0}
+h3{font-size:14px;margin:0 0 8px;color:var(--acc);text-transform:uppercase;letter-spacing:.05em}
+#login{max-width:340px;margin:12vh auto;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+#login input{width:100%;font-size:20px;letter-spacing:.2em;text-align:center}
+#login button{width:100%;margin-top:12px}
+#app{display:none;height:100%;grid-template-columns:300px 1fr;grid-template-rows:auto 1fr}
+#top{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+#top .tabs{display:flex;gap:4px}
+#top .tabs button[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#1a1205;font-weight:600}
+#me{margin-left:auto;color:var(--dim);font-size:13px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#side{overflow-y:auto;border-right:1px solid var(--line);background:var(--panel)}
+#main{overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 12px}
+.item[aria-current=true]{background:var(--panel2);box-shadow:inset 3px 0 var(--acc)}
+.item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item small{color:var(--dim)}
+.badge{background:var(--acc);color:#1a1205;border-radius:10px;padding:0 7px;font-size:12px;font-weight:700}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--dim)}
+button.grp{display:block;width:100%;text-align:left;border:0;border-radius:0}
+.grp{padding:6px 12px;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;background:var(--bg)}
+#side input.flt{width:calc(100% - 16px);margin:8px}
+.head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.head .sp{flex:1}
+#back{display:none}
+.scroll{flex:1;overflow-y:auto;padding:14px}
+.msgs{display:flex;flex-direction:column;gap:6px}
+.msg{max-width:78%;padding:7px 10px;border-radius:10px;background:var(--panel2);align-self:flex-start;overflow-wrap:anywhere;white-space:pre-wrap}
+.msg.out{align-self:flex-end;background:var(--me)}
+.msg .who{display:block;font-size:12px;color:var(--acc);font-weight:600;background:none;border:0;border-radius:3px;padding:0;text-align:left}
+.msg .who:hover{text-decoration:underline}
+.msg.hl{box-shadow:inset 3px 0 var(--acc)}
+.men{color:var(--acc);font-weight:600}
+.men.me{background:var(--acc);color:#1a1205;border-radius:4px;padding:0 3px}
+.star{color:var(--acc)}
+button.fav{padding:2px 8px;font-size:18px;line-height:1.2}
+button.fav[aria-pressed=true]{color:var(--acc)}
+#sug{position:absolute;left:14px;bottom:100%;background:var(--panel2);border:1px solid var(--line);border-radius:6px;min-width:200px;max-width:80%;overflow:hidden;z-index:5}
+#sug button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none}
+#sug button[aria-selected=true]{background:var(--acc);color:#1a1205}
+.msg .meta{font-size:11px;color:var(--dim);text-align:right}
+.msg .meta .bad{color:var(--bad)}
+.msg .meta .ok{color:var(--ok)}
+.compose{position:relative;display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:var(--panel)}
+.compose input{flex:1}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.row>div{flex:1;min-width:110px}
+.row input,.row select{width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;font-size:14px}
+.kv dt{color:var(--dim)}
+.kv dd{margin:0;overflow-wrap:anywhere}
+pre.log{background:#0b0e12;border:1px solid var(--line);border-radius:6px;padding:8px;margin:8px 0;height:200px;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace}
+.note{color:var(--dim);font-size:13px}
+.note.warn{color:var(--txt);border-left:3px solid var(--acc);padding-left:10px}
+.empty{color:var(--dim);text-align:center;margin-top:20vh}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--acc);border-radius:8px;padding:8px 14px;display:none;max-width:90vw;z-index:9}
+@media(max-width:720px){
+ #app{grid-template-columns:1fr}
+ #top{grid-column:1}
+ #app.open #side{display:none}
+ #app:not(.open) #main{display:none}
+ #back{display:inline-block}
+ #me{display:none}
+}
+</style>
+</head>
+<body>
+<form id="login">
+  <h2>MeshCore Cardputer</h2>
+  <p class="note">Enter the PIN from the PIN screen on the Cardputer (press the right arrow from Channels).</p>
+  <label for="pin">Device PIN</label>
+  <input id="pin" inputmode="numeric" autocomplete="off" maxlength="10" required>
+  <button class="pri" type="submit">Connect</button>
+  <p id="loginmsg" class="note" role="status"></p>
+</form>
+
+<div id="app">
+  <header id="top">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="chats" aria-selected="true">Chats</button>
+      <button role="tab" data-tab="nodes" aria-selected="false">Nodes</button>
+      <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+    </div>
+    <div id="me"></div>
+  </header>
+  <aside id="side"></aside>
+  <main id="main"></main>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------- helpers
+const $ = s => document.querySelector(s);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+const unhex = s => Uint8Array.from((s.match(/../g) || []).map(h => parseInt(h, 16)));
+const u16 = (b, i) => b[i] | (b[i + 1] << 8);
+const i16 = (b, i) => (u16(b, i) << 16) >> 16;
+const u32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
+const i32 = (b, i) => u32(b, i) | 0;
+const le32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+const cstr = (b, i, n) => { let e = i; const max = Math.min(b.length, i + n); while (e < max && b[e]) e++; return dec.decode(b.subarray(i, e)); };
+const padStr = (s, n) => { const out = new Uint8Array(n); out.set(enc.encode(s).subarray(0, n - 1)); return Array.from(out); };
+const now = () => Math.floor(Date.now() / 1000);
+const fmtTime = t => { const d = new Date(t * 1000), n = new Date(); return (d.toDateString() === n.toDateString() ? '' : d.toLocaleDateString() + ' ') + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
+const fmtAgo = t => { if (!t) return 'never'; let s = now() - t; if (s < 0) s = 0; return s < 90 ? s + 's ago' : s < 5400 ? Math.round(s / 60) + 'm ago' : s < 129600 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
+const fmtDur = s => Math.floor(s / 86400) + 'd ' + Math.floor(s % 86400 / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm';
+let toastTimer;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = 'none', 3500); }
+
+// SHA-256 (crypto.subtle is not available on plain http pages)
+function sha256(bytes) {
+  const K = sha256.K || (sha256.K = (() => { const k = []; let n = 2; while (k.length < 64) { let p = true; for (let i = 2; i * i <= n; i++) if (n % i === 0) { p = false; break; } if (p) k.push((Math.cbrt(n) % 1) * 4294967296 >>> 0); n++; } return k; })());
+  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const l = bytes.length, m = new Uint8Array(((l + 9 + 63) >> 6) << 6);
+  m.set(bytes); m[l] = 0x80;
+  const dv = new DataView(m.buffer);
+  dv.setUint32(m.length - 8, Math.floor(l / 536870912)); dv.setUint32(m.length - 4, (l << 3) >>> 0);
+  const w = new Uint32Array(64), rr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < m.length; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) { const a = w[i - 15], b = w[i - 2]; w[i] = (w[i - 16] + (rr(a, 7) ^ rr(a, 18) ^ (a >>> 3)) + w[i - 7] + (rr(b, 17) ^ rr(b, 19) ^ (b >>> 10))) >>> 0; }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+      const t2 = ((rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    [a, b, c, d, e, f, g, h].forEach((v, i) => H[i] = (H[i] + v) >>> 0);
+  }
+  const out = new Uint8Array(32); H.forEach((v, i) => new DataView(out.buffer).setUint32(i * 4, v));
+  return out;
+}
+const hashtagKey = name => sha256(enc.encode(name)).subarray(0, 16);   // key of a public '#name' channel or region
+
+// AES-128 ECB encrypt (zero padded), as used for channel messages. Lets us recognise repeats of our own messages.
+const SBOX = (() => { const s = new Uint8Array(256), rl = (x, n) => ((x << n) | (x >> (8 - n))) & 255; let p = 1, q = 1;
+  do { p = (p ^ (p << 1) ^ (p & 0x80 ? 0x1b : 0)) & 255; q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 255; if (q & 0x80) q ^= 9;
+    s[p] = q ^ rl(q, 1) ^ rl(q, 2) ^ rl(q, 3) ^ rl(q, 4) ^ 0x63; } while (p !== 1);
+  s[0] = 0x63; return s; })();
+function aesEcb(key, data) {
+  const w = new Uint8Array(176); w.set(key);
+  for (let i = 16, rc = 1; i < 176; i += 4) {
+    let t = w.subarray(i - 4, i);
+    if (i % 16 === 0) { t = [SBOX[t[1]] ^ rc, SBOX[t[2]], SBOX[t[3]], SBOX[t[0]]]; rc = (rc << 1) ^ (rc & 0x80 ? 0x11b : 0); }
+    for (let j = 0; j < 4; j++) w[i + j] = w[i + j - 16] ^ t[j];
+  }
+  const out = new Uint8Array(Math.ceil(data.length / 16) * 16), x2 = v => ((v << 1) ^ (v & 0x80 ? 0x1b : 0)) & 255;
+  out.set(data);
+  for (let o = 0; o < out.length; o += 16) {
+    let st = out.subarray(o, o + 16);
+    for (let j = 0; j < 16; j++) st[j] ^= w[j];
+    for (let r = 1; r <= 10; r++) {
+      const t = new Uint8Array(16);
+      for (let j = 0; j < 16; j++) t[j] = SBOX[st[(j + (j & 3) * 4) & 15]];   // SubBytes + ShiftRows
+      if (r < 10) for (let c = 0; c < 16; c += 4) {
+        const a = t.slice(c, c + 4), all = a[0] ^ a[1] ^ a[2] ^ a[3];
+        for (let j = 0; j < 4; j++) t[c + j] = a[j] ^ all ^ x2(a[j] ^ a[(j + 1) & 3]);
+      }
+      for (let j = 0; j < 16; j++) st[j] = t[j] ^ w[r * 16 + j];
+    }
+  }
+  return out;
+}
+const hopCount = pl => pl === 255 ? -1 : pl & 63;                      // path_len byte: top 2 bits = hash size, 255 = no path
+const hopTxt = n => n === 0 ? 'direct' : n + ' hop' + (n > 1 ? 's' : '');
+
+// ---------------------------------------------------------------- protocol
+const CMD = {APP_START: 1, SEND_TXT: 2, SEND_CHAN_TXT: 3, GET_CONTACTS: 4, SET_TIME: 6, ADVERT: 7, SET_NAME: 8, UPDATE_CONTACT: 9, SYNC_MSG: 10,
+  SET_RADIO: 11, SET_TX: 12, RESET_PATH: 13, SET_LATLON: 14, REMOVE_CONTACT: 15, SHARE_CONTACT: 16, REBOOT: 19, BATT: 20,
+  DEVICE_QUERY: 22, LOGIN: 26, GET_VARS: 40, SET_VAR: 41, GPS_STATUS: 0xF0, STATUS_REQ: 27, GET_CONTACT: 30, GET_CHANNEL: 31, SET_CHANNEL: 32, SET_OTHER: 38,
+  SET_HASH_MODE: 61, SET_SCOPE: 63, GET_SCOPE: 64};
+const TYPE_NAMES = {1: 'Chat', 2: 'Repeater', 3: 'Room', 4: 'Sensor'};
+const PRESETS = [['EU/UK (Narrow)', 869.618, 62.5, 8, 8, 0], ['EU/UK (Deprecated)', 869.525, 250, 11, 5, 0], ['Czech Republic (Narrow)', 869.432, 62.5, 7, 5, 2],
+  ['Hungary', 869.618, 62.5, 7, 5, 2], ['Netherlands', 869.618, 62.5, 7, 5, 0], ['Netherlands (Limburg)', 869.618, 62.5, 8, 8, 2], ['Portugal 868', 869.618, 62.5, 7, 6, 2],
+  ['Slovakia', 869.618, 62.5, 7, 5, 2], ['Switzerland', 869.618, 62.5, 8, 8, 0], ['USA', 910.525, 62.5, 7, 5, 0], ['USA - Southern California', 927.875, 62.5, 7, 5, 3],
+  ['Canada', 910.525, 62.5, 7, 5, 3], ['Costa Rica', 910.525, 125, 11, 5, 0], ['Brazil', 923.125, 62.5, 8, 8, 0], ['Australia', 915.8, 250, 10, 5, 2],
+  ['Australia (Narrow)', 916.575, 62.5, 7, 7, 2], ['Australia (Mid)', 915.075, 125, 9, 5, 2], ['Australia: SA, WA', 923.125, 62.5, 8, 8, 2], ['Australia: QLD', 923.125, 62.5, 8, 5, 2],
+  ['New Zealand (Narrow)', 917.375, 62.5, 7, 5, 2], ['New Zealand (Gisborne)', 917.375, 250, 11, 5, 1], ['Thailand', 921, 62.5, 7, 5, 0],
+  ['Vietnam (Narrow)', 920.25, 62.5, 8, 5, 0], ['Vietnam (Deprecated)', 920.25, 250, 11, 5, 0]];
+
+let ws = null, ready = false, cur = null;
+const queue = [];
+const S = {self: null, dev: null, batt: null, scope: '', contacts: new Map(), channels: [], maxChannels: 0,
+  tab: 'chats', view: null, filter: '', admin: {}, store: {convs: {}, read: {}}};
+
+function cmd(bytes, accept, timeout) {
+  return new Promise((res, rej) => { queue.push({bytes, accept, res, rej, timeout: timeout || 6000}); pump(); });
+}
+function pump() {
+  if (cur || !queue.length || !ready) return;
+  cur = queue.shift();
+  ws.send(Uint8Array.from(cur.bytes));
+  cur.timer = setTimeout(() => { const c = cur; cur = null; c.rej(new Error('No response from device')); pump(); }, cur.timeout);
+}
+function onFrame(f) {
+  const code = f[0];
+  if (code >= 0x80) { onPush(f); return; }
+  if (code === 3) addContact(parseContact(f, 1));
+  if (!cur) return;
+  let r = cur.accept ? cur.accept(f) : (code === 1 ? 'err' : true);
+  if (!r) return;
+  clearTimeout(cur.timer);
+  const c = cur; cur = null;
+  if (r === 'err') c.rej(new Error('Device rejected the request (error ' + (f[1] || 0) + ')')); else c.res(f);
+  pump();
+}
+const run = async (p, okMsg) => { try { const r = await p; if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message); } };
+
+function parseContact(f, i) {
+  const pk = f.slice(i, i + 32);
+  return {pk, id: hex(pk), raw: f.slice(i, i + 143), type: f[i + 32], flags: f[i + 33], fav: f[i + 33] & 1, pathLen: f[i + 34], name: cstr(f, i + 99, 32),
+    lastAdvert: u32(f, i + 131), lat: i32(f, i + 135) / 1e6, lon: i32(f, i + 139) / 1e6, lastmod: u32(f, i + 143)};
+}
+function addContact(c) { S.contacts.set(c.id, c); scheduleRender(); }
+const byPrefix = p => { const h = hex(p); for (const c of S.contacts.values()) if (c.id.startsWith(h)) return c; return null; };
+
+async function start() {
+  const d = await cmd([CMD.DEVICE_QUERY, 3]);
+  S.dev = {ver: d[1], maxChannels: d[3], build: cstr(d, 8, 12), model: cstr(d, 20, 40), fw: cstr(d, 60, 20), repeat: d[80] || 0, hashMode: d[81] || 0};
+  S.maxChannels = S.dev.maxChannels;
+  await loadSelf();
+  loadStore();
+  try { await cmd([CMD.SET_TIME, ...le32(now())], () => true); } catch (e) {}
+  $('#login').style.display = 'none'; $('#app').style.display = 'grid';
+  render();
+  await cmd([CMD.GET_CONTACTS], f => f[0] === 4 ? true : f[0] === 1 ? 'err' : false, 60000);
+  await loadChannels();
+  await loadScope();
+  await loadBatt();
+  render();
+  syncMsgs();
+  setInterval(() => { if (ready) loadBatt().catch(() => {}); }, 120000);
+}
+async function loadSelf() {
+  const f = await cmd([CMD.APP_START, 0, 0, 0, 0, 0, 0, 0, ...enc.encode('cardputer-web')]);
+  const pk = f.slice(4, 36);
+  S.self = {tx: (f[2] << 24) >> 24, maxTx: f[3], pk, id: hex(pk), lat: i32(f, 36) / 1e6, lon: i32(f, 40) / 1e6, multiAcks: f[44],
+    advLoc: f[45], telem: f[46], manualAdd: f[47], freq: u32(f, 48) / 1000, bw: u32(f, 52) / 1000, sf: f[56], cr: f[57], name: dec.decode(f.subarray(58))};
+}
+async function loadChannels() {
+  const list = [];
+  for (let i = 0; i < S.maxChannels; i++) {
+    try {
+      const f = await cmd([CMD.GET_CHANNEL, i]);
+      if (f[0] === 18) { const name = cstr(f, 2, 32); if (name) list.push({idx: i, name, secret: hex(f.slice(34, 50))}); }
+    } catch (e) { if (!ready) break; }   // empty slot or bad index: keep scanning
+  }
+  S.channels = list;
+}
+async function loadScope() { try { const f = await cmd([CMD.GET_SCOPE]); S.scope = f.length > 1 ? cstr(f, 1, 31) : ''; } catch (e) { S.scope = ''; } }
+async function loadGps() {
+  try { const f = await cmd([CMD.GPS_STATUS]); S.gps = f[0] === 0x7E && f[1] ? {on: f[2], fix: f[3], sats: f[4], lat: i32(f, 5) / 1e6, lon: i32(f, 9) / 1e6, alt: i32(f, 13) / 1000} : null; }
+  catch (e) { S.gps = null; }
+  const el = $('#gpsinfo'); if (!el) return;
+  const g = S.gps;
+  $('#fgps').hidden = !g; if (!g) return;
+  $('#sgps').value = g.on ? 1 : 0;
+  el.textContent = !g.on ? 'GPS is off. The position saved above is used.'
+    : g.fix ? 'GPS fix: ' + g.lat.toFixed(6) + ', ' + g.lon.toFixed(6) + ' · altitude ' + Math.round(g.alt) + ' m · ' + g.sats + ' satellites. This is the position the device uses.'
+    : 'GPS is on but has no fix yet (' + g.sats + ' satellites). The last known position is used until it gets one.';
+  if (g.on && g.fix && document.activeElement.id !== 'slat' && document.activeElement.id !== 'slon') { $('#slat').value = g.lat; $('#slon').value = g.lon; S.self.lat = g.lat; S.self.lon = g.lon; }
+}
+async function loadBatt() { const f = await cmd([CMD.BATT]); S.batt = {mv: u16(f, 1), used: u32(f, 3), total: u32(f, 7)}; renderTop(); }
+
+let syncing = false;
+async function syncMsgs() {
+  if (syncing) return;
+  syncing = true;
+  try {
+    for (;;) {
+      const f = await cmd([CMD.SYNC_MSG]);
+      if (f[0] === 16 || f[0] === 7) onContactMsg(f, f[0] === 16 ? 4 : 1);
+      else if (f[0] === 17 || f[0] === 8) onChannelMsg(f, f[0] === 17 ? 4 : 1);
+      else break;
+    }
+  } catch (e) {} finally { syncing = false; }
+}
+function onContactMsg(f, i) {
+  const c = byPrefix(f.subarray(i, i + 6)), txtType = f[i + 7], ts = u32(f, i + 8);
+  let p = i + 12, who = '';
+  if (txtType === 2) { const a = byPrefix(f.subarray(p, p + 4)); who = a ? a.name : hex(f.subarray(p, p + 4)); p += 4; }   // room post: author prefix
+  const text = dec.decode(f.subarray(p));
+  const key = hex(f.subarray(i, i + 6));
+  if (txtType === 1) { adminLog(c ? c.id : key, text); return; }   // CLI reply
+  addMsg('c:' + key, {t: ts, text, who, hops: hopCount(f[i + 6]), snr: i === 4 ? ((f[1] << 24) >> 24) / 4 : undefined});
+}
+function onChannelMsg(f, i) {
+  const ch = S.channels.find(x => x.idx === f[i]), ts = u32(f, i + 3), full = dec.decode(f.subarray(i + 7));
+  const k = full.indexOf(': ');
+  const who = k > 0 ? full.slice(0, k) : '', text = k > 0 ? full.slice(k + 2) : full;
+  if (f[i + 1] === 255 && who === S.self.name) {   // typed on the Cardputer itself: show as ours and count its repeats too
+    const m = {t: ts, text, out: 1, st: 'ok', dev: 1};
+    if (ch && now() - ts < 120) expectRepeats(m, ch, enc.encode(text));
+    const conv = 'ch:' + (ch ? ch.secret : f[i]);
+    addMsg(conv, m); S.store.read[conv] = (S.store.read[conv] || 0) + 1;   // our own message is not "unread"
+    return;
+  }
+  addMsg('ch:' + (ch ? ch.secret : f[i]), {t: ts, who, text, hops: hopCount(f[i + 1]), snr: i === 4 ? ((f[1] << 24) >> 24) / 4 : undefined});
+}
+// Repeats of our own channel messages: repeaters re-send the same encrypted payload, which shows up in the raw packet log (0x88)
+const pendRep = [];
+function expectRepeats(m, ch, bytes) {
+  const pre = enc.encode(S.self.name + ': '), body = bytes.subarray(0, Math.max(0, 160 - pre.length));
+  const plain = Uint8Array.from([...le32(m.t), 0, ...pre, ...body]);
+  m.rep = 0;
+  pendRep.push({m, c: hex(aesEcb(unhex(ch.secret), plain)), exp: Date.now() + 120000});
+}
+function onRawPacket(f) {
+  while (pendRep.length && pendRep[0].exp < Date.now()) pendRep.shift();
+  if (!pendRep.length || f.length < 8) return;
+  const h = f[3], rt = h & 3;
+  if (((h >> 2) & 15) !== 5) return;                        // group text only
+  let p = 4 + (rt === 0 || rt === 3 ? 4 : 0);               // transport codes
+  const pl = f[p]; p += 1 + (pl & 63) * ((pl >> 6) + 1);    // path
+  const c = hex(f.subarray(p + 3));                         // skip channel hash + MAC
+  const x = pendRep.find(y => y.c === c);
+  if (x) { x.m.rep = (x.m.rep || 0) + 1; saveStore(); scheduleRender(); }
+}
+async function toggleFav(c) {
+  const raw = c.raw.slice(); raw[33] ^= 1;
+  if (await run(cmd([CMD.UPDATE_CONTACT, ...raw, ...le32(now())]), raw[33] & 1 ? c.name + ' added to favourites' : c.name + ' removed from favourites')) {
+    c.raw = raw; c.flags = raw[33]; c.fav = raw[33] & 1; scheduleRender();
+  }
+}
+function onPush(f) {
+  switch (f[0]) {
+    case 0x83: syncMsgs(); break;
+    case 0x88: onRawPacket(f); break;
+    case 0x8A: addContact(parseContact(f, 1)); break;
+    case 0x80: case 0x81: cmd([CMD.GET_CONTACT, ...f.subarray(1, 33)]).catch(() => {}); break;
+    case 0x8F: S.contacts.delete(hex(f.subarray(1, 33))); scheduleRender(); break;
+    case 0x90: toast('Contact list on the device is full'); break;
+    case 0x82: { const ack = u32(f, 1);
+      for (const m of Object.values(S.store.convs).flat()) if (m.ack === ack && m.st === 'sent') { m.st = 'ok'; m.trip = u32(f, 5); saveStore(); scheduleRender(); }
+      break; }
+    case 0x85: case 0x86: { const c = byPrefix(f.subarray(2, 8)); if (!c) break;
+      const a = adminOf(c.id); clearTimeout(a.loginTimer); a.busy = false;
+      if (f[0] === 0x85) {   // [1] = is-admin flag, [12] = ACL permissions (3 = admin, 2 = read/write, 1 = read only, 0 = guest)
+        a.in = true; a.admin = f[1] === 1 || (f.length > 12 && (f[12] & 3) === 3);
+        a.role = a.admin ? 'admin' : f.length > 12 && (f[12] & 3) === 1 ? 'read only' : 'guest';
+        adminLog(c.id, '* Logged in as ' + a.role); toast('Logged in to ' + c.name + ' as ' + a.role);
+        if (c.type === 2) adminStatus(c);
+      } else { a.in = false; adminLog(c.id, '* Login failed (wrong password?)'); toast('Login to ' + c.name + ' failed'); }
+      break; }
+    case 0x87: { const c = byPrefix(f.subarray(2, 8)); if (!c) break; adminOf(c.id).status = parseStats(f, 8); adminLog(c.id, '* Status received'); break; }
+  }
+}
+function parseStats(b, i) {
+  if (b.length < i + 52) return null;
+  return {'Battery': (u16(b, i) / 1000).toFixed(2) + ' V', 'TX queue': u16(b, i + 2), 'Noise floor': i16(b, i + 4) + ' dBm', 'Last RSSI': i16(b, i + 6) + ' dBm',
+    'Last SNR': (i16(b, i + 42) / 4).toFixed(1) + ' dB', 'Packets received': u32(b, i + 8), 'Packets sent': u32(b, i + 12),
+    'Sent flood / direct': u32(b, i + 24) + ' / ' + u32(b, i + 28), 'Received flood / direct': u32(b, i + 32) + ' / ' + u32(b, i + 36),
+    'Duplicates flood / direct': u16(b, i + 46) + ' / ' + u16(b, i + 44), 'TX air time': fmtDur(u32(b, i + 16)), 'RX air time': b.length >= i + 52 ? fmtDur(u32(b, i + 48)) : '-',
+    'Uptime': fmtDur(u32(b, i + 20)), 'Error events': u16(b, i + 40), 'Receive errors': b.length >= i + 56 ? u32(b, i + 52) : '-'};
+}
+
+// ---------------------------------------------------------------- message store (kept in this browser)
+const storeKey = () => 'meshcore:' + S.self.id.slice(0, 16);
+function loadStore() { try { const s = JSON.parse(localStorage.getItem(storeKey())); if (s && s.convs) S.store = s; } catch (e) {} }
+function saveStore() { try { localStorage.setItem(storeKey(), JSON.stringify(S.store)); } catch (e) {} }
+function addMsg(conv, m) {
+  const list = S.store.convs[conv] || (S.store.convs[conv] = []);
+  list.push(m); if (list.length > 300) list.splice(0, list.length - 300);
+  if (S.view && S.view.conv === conv && !document.hidden) S.store.read[conv] = list.length;
+  saveStore(); scheduleRender();
+}
+const unread = conv => Math.max(0, (S.store.convs[conv] || []).length - (S.store.read[conv] || 0));
+
+// ---------------------------------------------------------------- actions
+async function sendText(text) {
+  const v = S.view, bytes = enc.encode(text);
+  if (!bytes.length) return;
+  if (bytes.length > 150) { toast('Message is too long (150 bytes max)'); return false; }
+  const m = {t: now(), text, out: 1, st: 'sending'};
+  addMsg(v.conv, m);
+  try {
+    if (v.ch) { expectRepeats(m, v.ch, bytes); await cmd([CMD.SEND_CHAN_TXT, 0, v.ch.idx, ...le32(m.t), ...bytes]); m.st = 'ok'; }
+    else {
+      const f = await cmd([CMD.SEND_TXT, 0, 0, ...le32(m.t), ...v.c.pk.subarray(0, 6), ...bytes]);
+      m.ack = u32(f, 2); m.st = 'sent'; m.flood = f[1];
+      const wait = Math.max(u32(f, 6), 4000) + 2000;
+      setTimeout(() => { if (m.st === 'sent') { m.st = 'noack'; saveStore(); scheduleRender(); } }, wait);
+    }
+  } catch (e) { m.st = 'fail'; toast(e.message); }
+  saveStore(); scheduleRender();
+}
+const adminOf = id => S.admin[id] || (S.admin[id] = {log: [], in: false});
+function adminLog(id, line) { const a = adminOf(id); a.log.push(line); if (a.log.length > 200) a.log.shift(); scheduleRender(); }
+async function adminLogin(c, pwd) {
+  const a = adminOf(c.id); a.busy = true; adminLog(c.id, '* Logging in...');
+  try {
+    const f = await cmd([CMD.LOGIN, ...c.pk, ...enc.encode(pwd)]);
+    const wait = Math.max(u32(f, 6), 4000) + 5000;
+    adminLog(c.id, '* Login sent ' + (f[1] ? 'by flood' : 'direct') + ', waiting up to ' + Math.round(wait / 1000) + ' s for a reply');
+    a.loginTimer = setTimeout(() => { if (a.busy) { a.busy = false; adminLog(c.id, '* No reply to login. The node may be out of range, try again.'); toast('No reply from ' + c.name); } }, wait);
+  } catch (e) { a.busy = false; adminLog(c.id, '* ' + e.message); }
+}
+async function adminCli(c, line) {
+  adminLog(c.id, '> ' + line);
+  try { await cmd([CMD.SEND_TXT, 1, 0, ...le32(now()), ...c.pk.subarray(0, 6), ...enc.encode(line)]); }
+  catch (e) { adminLog(c.id, '* ' + e.message); }
+}
+async function adminStatus(c) {
+  adminLog(c.id, '* Requesting status...');
+  try { await cmd([CMD.STATUS_REQ, ...c.pk]); } catch (e) { adminLog(c.id, '* ' + e.message); }
+}
+
+// ---------------------------------------------------------------- rendering
+let renderPending = false;
+function scheduleRender() { if (renderPending) return; renderPending = true; requestAnimationFrame(() => { renderPending = false; render(true); }); }
+function render(keep) { renderTop(); renderSide(); renderMain(keep); }
+function renderTop() {
+  if (!S.self) return;
+  document.querySelectorAll('#top [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === S.tab));
+  const b = S.batt ? ' · ' + (S.batt.mv / 1000).toFixed(2) + ' V' : '';
+  $('#me').textContent = S.self.name + b + (ready ? '' : ' · disconnected');
+}
+function convList() {
+  const out = S.channels.map(ch => ({conv: 'ch:' + ch.secret, name: ch.name, ch, tag: 'channel'}));
+  for (const c of S.contacts.values()) if (c.type === 1 || c.type === 3) out.push({conv: 'c:' + c.id.slice(0, 12), name: c.name, c, tag: c.type === 3 ? 'room' : ''});
+  const last = x => { const l = S.store.convs[x.conv]; return l && l.length ? l[l.length - 1].t : 0; };
+  const fav = x => x.c && x.c.fav ? 1 : 0;
+  return out.sort((a, b) => (fav(b) - fav(a)) || (last(b) - last(a)) || a.name.localeCompare(b.name));
+}
+const star = c => c && c.fav ? '<span class="star" title="Favourite">★ </span>' : '';
+const favBtn = '<button class="fav" data-act="fav" aria-label="Favourite" aria-pressed="false">☆</button>';
+function setFavBtn(c) { const b = $('#main .fav'); if (b) { b.setAttribute('aria-pressed', !!c.fav); b.textContent = c.fav ? '★' : '☆'; b.title = c.fav ? 'Remove from favourites' : 'Add to favourites'; } }
+// '@[name]' is how MeshCore apps write a mention
+const fmtText = t => t.split(/(@\[[^\]]+\])/).map(x => /^@\[.+\]$/.test(x) ? '<span class="men' + (x.slice(2, -1) === S.self.name ? ' me' : '') + '">@' + esc(x.slice(2, -1)) + '</span>' : esc(x)).join('');
+function renderSide() {
+  const side = $('#side'), flt = S.filter.toLowerCase(), cur = S.view;
+  let h = '';
+  if (S.tab === 'settings') { side.innerHTML = '<div class="grp">This device</div><button class="item" aria-current="true"><span class="nm">Settings</span></button>'; return; }
+  h += '<input class="flt" type="search" placeholder="Search" aria-label="Search" value="' + esc(S.filter) + '">';
+  if (S.tab === 'chats') {
+    for (const x of convList()) {
+      if (flt && !x.name.toLowerCase().includes(flt)) continue;
+      const n = unread(x.conv);
+      h += '<button class="item" data-conv="' + esc(x.conv) + '" aria-current="' + (cur && cur.conv === x.conv) + '"><span class="nm">' + star(x.c) + esc(x.name) + '</span>' +
+        (x.c && x.c.pathLen !== 255 ? '<small>' + hopTxt(hopCount(x.c.pathLen)) + '</small>' : '') +
+        (x.tag ? '<span class="tag">' + x.tag + '</span>' : '') + (n ? '<span class="badge">' + n + '</span>' : '') + '</button>';
+    }
+  } else {
+    for (const t of [0, 2, 3, 4, 1]) {   // 0 = favourites of any type, listed first
+      const list = [...S.contacts.values()].filter(c => (t ? c.type === t && !c.fav : c.fav) && (!flt || c.name.toLowerCase().includes(flt))).sort((a, b) => b.lastAdvert - a.lastAdvert);
+      if (!list.length) continue;
+      const shut = !flt && (S.store.shut || {})[t];   // a search always shows its matches
+      h += '<button class="grp" data-grp="' + t + '" aria-expanded="' + !shut + '">' + (shut ? '▸ ' : '▾ ') + (t ? TYPE_NAMES[t] + 's' : 'Favourites') + ' (' + list.length + ')</button>';
+      if (!shut) for (const c of list) h += '<button class="item" data-node="' + c.id + '" aria-current="' + (cur && cur.node === c.id) + '"><span class="nm">' + star(c) + esc(c.name) + '</span>' +
+        (t ? '' : '<span class="tag">' + TYPE_NAMES[c.type].toLowerCase() + '</span>') + '<small>' + (c.pathLen !== 255 ? hopTxt(hopCount(c.pathLen)) + ' · ' : '') + fmtAgo(c.lastAdvert) + '</small></button>';
+    }
+    if (!S.contacts.size) h += '<p class="note" style="padding:12px">No contacts yet. Nodes appear here when their adverts are heard.</p>';
+  }
+  const active = document.activeElement, hadFocus = active && active.classList.contains('flt'), pos = hadFocus ? active.selectionStart : 0;
+  side.innerHTML = h;
+  if (hadFocus) { const f = side.querySelector('.flt'); f.focus(); f.setSelectionRange(pos, pos); }
+}
+function openView(v) { S.view = v; if (v && v.conv) { S.store.read[v.conv] = (S.store.convs[v.conv] || []).length; saveStore(); } $('#app').classList.toggle('open', !!v); render(); }
+
+function renderMain(keep) {
+  const main = $('#main'), v = S.view;
+  if (S.tab === 'settings') { if (!keep || !main.querySelector('#settings')) renderSettings(main); return; }
+  if (!v) { main.innerHTML = '<p class="empty">Select a ' + (S.tab === 'chats' ? 'chat' : 'node') + '</p>'; return; }
+  if (v.conv) renderChat(main, v, keep); else renderNode(main, v, keep);
+}
+function renderChat(main, v, keep) {
+  if (v.ch) v.ch = S.channels.find(x => x.secret === v.ch.secret) || v.ch;
+  const list = S.store.convs[v.conv] || [], name = v.ch ? v.ch.name : v.c.name;
+  if (!keep || !main.querySelector('#chat')) {
+    main.innerHTML = '<div class="head"><button id="back" aria-label="Back">←</button><h2>' + esc(name) + '</h2><span class="tag" id="chops" hidden></span><span class="sp"></span>' +
+      (v.c ? favBtn + '<button data-act="node">Details</button>' : '') + '</div><div class="scroll" id="chat"><div class="msgs" aria-live="polite"></div></div>' +
+      '<form class="compose"><div id="sug" role="listbox" aria-label="Mention" hidden></div><input id="txt" maxlength="150" placeholder="Message" aria-label="Message" autocomplete="off"><button class="pri" type="submit">Send</button></form>';
+    if (matchMedia('(min-width:721px)').matches) $('#txt').focus();
+  }
+  const box = $('#chat'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const st = m => !m.out ? '' : m.st === 'ok' ? ' <span class="ok">✓ delivered</span>' : m.st === 'sent' ? ' sent' : m.st === 'sending' ? ' …' : m.st === 'noack' ? ' <span class="bad">no ack</span>' : ' <span class="bad">failed</span>';
+  if (v.c) { const cc = S.contacts.get(v.c.id) || v.c, t = $('#chops'); setFavBtn(cc); t.hidden = cc.pathLen === 255; t.textContent = hopTxt(hopCount(cc.pathLen)); }
+  const via = m => m.out || m.hops === undefined ? '' : (m.hops < 0 ? 'direct route' : m.hops === 0 ? 'heard directly' : hopTxt(m.hops)) + (m.snr !== undefined ? ', SNR ' + m.snr : '') + ' · ';
+  const reps = m => !m.out || m.rep === undefined ? '' : m.rep ? ' <span class="ok">✓ heard ' + m.rep + ' repeat' + (m.rep > 1 ? 's' : '') + '</span>' : m.st === 'ok' ? ' sent, no repeats heard' : '';
+  const me = '@[' + S.self.name + ']';
+  box.firstChild.innerHTML = list.map(m => '<div class="msg' + (m.out ? ' out' : '') + (!m.out && m.text.includes(me) ? ' hl' : '') + '">' +
+    (m.who && !m.out ? '<button class="who" data-reply="' + esc(m.who) + '" title="Reply to ' + esc(m.who) + '">' + esc(m.who) + '</button>' : '') +
+    fmtText(m.text) + '<div class="meta">' + via(m) + fmtTime(m.t) + (m.dev ? ' · typed on device' : '') + (v.ch ? reps(m) : st(m)) + '</div></div>').join('') || '<p class="note">No messages yet. History is kept in this browser only.</p>';
+  if (atEnd || !keep) box.scrollTop = box.scrollHeight;
+}
+const ADMIN_KEYS = ['name', 'radio', 'tx', 'lat', 'lon', 'repeat', 'advert.interval', 'flood.advert.interval', 'flood.max', 'guest.password', 'path.hash.mode', 'owner.info', 'af', 'txdelay', 'rxdelay', 'allow.read.only'];
+function renderNode(main, v, keep) {
+  const c = S.contacts.get(v.node);
+  if (!c) { main.innerHTML = '<p class="empty">This contact was removed</p>'; return; }
+  const a = adminOf(c.id), managed = c.type !== 1;
+  if (!keep || !main.querySelector('#node')) {
+    main.innerHTML = '<div class="head"><button id="back" aria-label="Back">←</button><h2>' + esc(c.name) + '</h2><span class="tag">' + TYPE_NAMES[c.type] + '</span><span class="sp"></span>' + favBtn + '</div><div class="scroll" id="node">' +
+      '<div class="card"><h3>Node</h3><dl class="kv" id="ninfo"></dl><div class="btns">' + (c.type === 1 || c.type === 3 ? '<button data-act="chat">Open chat</button>' : '') +
+      '<button data-act="resetpath">Reset path</button><button data-act="share">Share (advert)</button><button class="warn" data-act="remove">Remove contact</button></div></div>' +
+      (managed ? '<div class="card"><h3>Remote management</h3><form id="alogin" class="row"><div><label for="apwd">Password (blank for guest)</label><input id="apwd" type="password" autocomplete="off"></div><button class="pri" type="submit">Log in</button></form>' +
+      '<p id="astate" class="note" role="status"></p><div class="btns"><button data-cli="status">Status</button><button data-cli="ver">Version</button><button data-cli="clock">Clock</button><button data-cli="clock sync">Sync clock</button>' +
+      '<button data-cli="advert">Send advert</button><button data-cli="neighbors">Neighbours</button><button data-cli="get radio">Radio</button><button class="warn" data-cli="reboot" data-confirm="Reboot this node?">Reboot</button></div>' +
+      '<dl class="kv" id="astats" style="margin-top:12px"></dl></div>' +
+      '<div class="card"><h3>Configuration</h3><form id="aset" class="row"><div><label for="akey">Setting</label><select id="akey">' + ADMIN_KEYS.map(k => '<option>' + k + '</option>').join('') + '</select></div>' +
+      '<div><label for="aval">Value</label><input id="aval" autocomplete="off"></div><button type="button" data-act="aget">Get</button><button class="pri" type="submit">Set</button></form>' +
+      '<p class="note">radio is <code>freq,bw,sf,cr</code> (e.g. 869.618,62.5,8,8). A reboot is needed for radio changes to take effect.</p>' +
+      '<form id="apass" class="row"><div><label for="anew">New admin password</label><input id="anew" type="password" autocomplete="new-password"></div><button type="submit">Change password</button></form></div>' +
+      '<div class="card"><h3>Firmware update (OTA)</h3><p class="note">Puts the node into update mode. The firmware file itself cannot be sent over the mesh, so you must then be within WiFi/Bluetooth range of the node.</p>' +
+      '<div class="btns"><button class="warn" data-cli="start ota" data-confirm="Put this node into OTA update mode? It stops repeating until it is updated or rebooted.">Start OTA</button></div>' +
+      '<p class="note warn" id="aota" hidden>After the node replies OK:<br>ESP32 nodes: join the WiFi network <b>MeshCore-OTA</b>, open <b>http://192.168.4.1/update</b> and upload the firmware <code>.bin</code>.<br>nRF52 nodes: use a Bluetooth DFU app (e.g. nRF Device Firmware Update) and send the firmware <code>.zip</code>.</p></div>' +
+      '<div class="card"><h3>Console</h3><pre class="log" id="alog" aria-live="polite"></pre><form id="acli" class="compose" style="padding:0;border:0;background:none"><input id="acmd" placeholder="CLI command, e.g. get name" aria-label="CLI command" autocomplete="off"><button type="submit">Run</button></form></div>' : '') + '</div>';
+  }
+  setFavBtn(c);
+  $('#ninfo').innerHTML = '<dt>Public key</dt><dd>' + c.id + '</dd><dt>Last advert</dt><dd>' + fmtAgo(c.lastAdvert) + '</dd><dt>Path</dt><dd>' +
+    (c.pathLen === 255 ? 'unknown (flood)' : hopTxt(hopCount(c.pathLen))) + '</dd>' +
+    (c.lat || c.lon ? '<dt>Location</dt><dd>' + c.lat.toFixed(5) + ', ' + c.lon.toFixed(5) + '</dd>' : '');
+  if (managed) {
+    $('#astate').textContent = a.busy ? 'Waiting for reply…' : a.in ? '✓ Logged in as ' + a.role : 'Not logged in';
+    $('#astate').style.color = a.in && !a.busy ? 'var(--ok)' : '';
+    $('#astats').innerHTML = a.status ? Object.entries(a.status).map(([k, x]) => '<dt>' + k + '</dt><dd>' + esc(x) + '</dd>').join('') : '';
+    const log = $('#alog'), end = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    log.textContent = a.log.join('\n'); if (end) log.scrollTop = log.scrollHeight;
+    if (a.ota) $('#aota').hidden = false;
+  }
+}
+function renderSettings(main) {
+  const s = S.self, d = S.dev, b = S.batt;
+  main.innerHTML = '<div class="head"><button id="back" aria-label="Back">←</button><h2>Settings</h2></div><div class="scroll" id="settings">' +
+    '<div class="card"><h3>Device</h3><dl class="kv"><dt>Firmware</dt><dd>' + esc(d.fw) + ' (' + esc(d.build) + ')</dd><dt>Model</dt><dd>' + esc(d.model) + '</dd><dt>Public key</dt><dd>' + s.id + '</dd>' +
+    (b ? '<dt>Battery</dt><dd>' + (b.mv / 1000).toFixed(2) + ' V</dd><dt>Storage</dt><dd>' + b.used + ' / ' + b.total + ' kB</dd>' : '') + '</dl>' +
+    '<div class="btns"><button data-act="advert0">Advert (zero hop)</button><button data-act="advert1">Advert (flood)</button><button class="warn" data-act="reboot">Reboot</button></div></div>' +
+    '<div class="card"><h3>Identity</h3><form id="fname" class="row"><div><label for="sname">Name</label><input id="sname" maxlength="31" value="' + esc(s.name) + '" required></div><button class="pri" type="submit">Save</button></form>' +
+    '<form id="fpos" class="row"><div><label for="slat">Latitude</label><input id="slat" inputmode="decimal" value="' + s.lat + '"></div><div><label for="slon">Longitude</label><input id="slon" inputmode="decimal" value="' + s.lon + '"></div>' +
+    '<div><label for="sloc">Share in adverts</label><select id="sloc"><option value="0">No</option><option value="1"' + (s.advLoc ? ' selected' : '') + '>Yes</option></select></div><button class="pri" type="submit">Save</button></form>' +
+    '<form id="fgps" class="row" hidden><div><label for="sgps">Use GPS for position when it has a fix</label><select id="sgps"><option value="0">Off</option><option value="1">On</option></select></div>' +
+    '<button class="pri" type="submit">Save</button><button type="button" data-act="gpsref">Refresh</button></form><p class="note" id="gpsinfo" role="status"></p></div>' +
+    '<div class="card"><h3>Radio</h3><form id="fradio"><label for="spre">Preset</label><select id="spre"><option value="">Custom</option>' + PRESETS.map((p, i) => '<option value="' + i + '">' + esc(p[0]) + '</option>').join('') + '</select>' +
+    '<div class="row"><div><label for="sfreq">Frequency (MHz)</label><input id="sfreq" inputmode="decimal" value="' + s.freq + '"></div><div><label for="sbw">Bandwidth (kHz)</label><input id="sbw" inputmode="decimal" value="' + s.bw + '"></div>' +
+    '<div><label for="ssf">SF</label><input id="ssf" inputmode="numeric" value="' + s.sf + '"></div><div><label for="scr">CR</label><input id="scr" inputmode="numeric" value="' + s.cr + '"></div></div>' +
+    '<div class="row"><div><label for="stx">TX power (dBm, max ' + s.maxTx + ')</label><input id="stx" inputmode="numeric" value="' + s.tx + '"></div><div><label for="shash">Path hash size</label><select id="shash">' +
+    [0, 1, 2].map(i => '<option value="' + i + '"' + (d.hashMode === i ? ' selected' : '') + '>' + (i + 1) + ' byte' + (i ? 's' : '') + '</option>').join('') + '</select></div><button class="pri" type="submit">Save</button></div></form>' +
+    '<p class="note">Everyone on your mesh must use the same frequency, bandwidth, SF and CR.</p></div>' +
+    '<div class="card"><h3>Region</h3><form id="fscope" class="row"><div><label for="sscope">Region for flood messages (blank for none)</label><input id="sscope" maxlength="30" placeholder="e.g. uk" value="' + esc(S.scope) + '"></div><button class="pri" type="submit">Save</button></form></div>' +
+    '<div class="card"><h3>Channels</h3><div id="chlist">' + S.channels.map(ch => '<div class="row" style="margin-bottom:6px"><div>' + esc(ch.name) + '</div><button class="warn" data-rmch="' + ch.idx + '">Remove</button></div>').join('') + '</div>' +
+    '<form id="fch" class="row"><div><label for="chname">Channel name (start with # for a public hashtag channel)</label><input id="chname" maxlength="31" required placeholder="#mychannel"></div>' +
+    '<div><label for="chkey">Secret key (32 hex chars, private channels only)</label><input id="chkey" maxlength="32" placeholder="blank = generate"></div><button class="pri" type="submit">Add</button></form></div>' +
+    '<div class="card"><h3>This browser</h3><p class="note">Message history is stored in this browser only, not on the device.</p><div class="btns"><button class="warn" data-act="clearhist">Clear message history</button></div></div></div>';
+  loadGps();
+}
+setInterval(() => { if (ready && S.tab === 'settings' && S.gps && S.gps.on && $('#gpsinfo')) loadGps(); }, 10000);
+
+// ---------------------------------------------------------------- mentions
+let sug = null;   // {list, i, start, end} while the @name picker is open
+function insertMention(name, from, to) {
+  const i = $('#txt'); if (!i) return;
+  const a = from === undefined ? i.selectionStart : from, b = to === undefined ? i.selectionEnd : to, ins = '@[' + name + '] ';
+  i.value = i.value.slice(0, a) + ins + i.value.slice(b);
+  i.focus(); i.setSelectionRange(a + ins.length, a + ins.length);
+  closeSug();
+}
+function closeSug() { sug = null; const el = $('#sug'); if (el) el.hidden = true; }
+function updateSug() {
+  const i = $('#txt'), el = $('#sug'), m = /(^|\s)@([^\s\[\]]*)$/.exec(i.value.slice(0, i.selectionStart));
+  if (!m || !S.view || !S.view.conv) return closeSug();
+  const q = m[2].toLowerCase(), names = [];
+  const add = n => { if (n && n !== S.self.name && !names.includes(n) && n.toLowerCase().includes(q)) names.push(n); };
+  (S.store.convs[S.view.conv] || []).slice().reverse().forEach(x => { if (!x.out) add(x.who); });   // people in this chat first
+  [...S.contacts.values()].filter(c => c.type === 1).sort((a, b) => (b.fav - a.fav) || a.name.localeCompare(b.name)).forEach(c => add(c.name));
+  if (!names.length) return closeSug();
+  sug = {list: names.slice(0, 6), i: sug ? Math.min(sug.i, Math.min(names.length, 6) - 1) : 0, start: i.selectionStart - m[2].length - 1, end: i.selectionStart};
+  el.innerHTML = sug.list.map((n, k) => '<button type="button" role="option" data-men="' + esc(n) + '" aria-selected="' + (k === sug.i) + '">@' + esc(n) + '</button>').join('');
+  el.hidden = false;
+}
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'txt' || !sug) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sug.i = (sug.i + (e.key === 'ArrowDown' ? 1 : sug.list.length - 1)) % sug.list.length; updateSug(); }
+  else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); insertMention(sug.list[sug.i], sug.start, sug.end); }
+  else if (e.key === 'Escape') closeSug();
+});
+
+// ---------------------------------------------------------------- events
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; S.filter = ''; openView(null); if (S.tab === 'settings') $('#app').classList.add('open'); return; }
+  if (t.id === 'back') { if (S.tab === 'settings') S.tab = 'chats'; openView(null); return; }
+  if (t.dataset.conv) { const x = convList().find(y => y.conv === t.dataset.conv); if (x) openView({conv: x.conv, c: x.c, ch: x.ch}); return; }
+  if (t.dataset.node) { openView({node: t.dataset.node}); return; }
+  if (t.dataset.grp) { const sh = S.store.shut || (S.store.shut = {}); sh[t.dataset.grp] = !sh[t.dataset.grp]; saveStore(); renderSide(); const b = $('#side [data-grp="' + t.dataset.grp + '"]'); if (b) b.focus(); return; }
+  if (t.dataset.reply) { insertMention(t.dataset.reply); return; }
+  if (t.dataset.men) { if (sug) insertMention(t.dataset.men, sug.start, sug.end); return; }
+  const c = S.view && (S.view.node ? S.contacts.get(S.view.node) : S.view.c);
+  if (t.dataset.cli && c) {
+    if (t.dataset.confirm && !confirm(t.dataset.confirm)) return;
+    if (t.dataset.cli === 'status') return adminStatus(c);
+    if (t.dataset.cli === 'start ota') { adminOf(c.id).ota = true; }
+    return adminCli(c, t.dataset.cli);
+  }
+  if (t.dataset.rmch) { if (!confirm('Remove this channel from the device?')) return;
+    await run(cmd([CMD.SET_CHANNEL, +t.dataset.rmch, ...new Array(48).fill(0)]), 'Channel removed'); await loadChannels(); render(); return; }
+  switch (t.dataset.act) {
+    case 'fav': { const cc = S.contacts.get(c.id); if (cc) await toggleFav(cc); break; }
+    case 'node': S.tab = 'nodes'; openView({node: c.id}); break;
+    case 'chat': S.tab = 'chats'; openView({conv: 'c:' + c.id.slice(0, 12), c}); break;
+    case 'resetpath': await run(cmd([CMD.RESET_PATH, ...c.pk]), 'Path reset'); cmd([CMD.GET_CONTACT, ...c.pk]).catch(() => {}); break;
+    case 'share': await run(cmd([CMD.SHARE_CONTACT, ...c.pk]), 'Contact shared'); break;
+    case 'remove': if (confirm('Remove ' + c.name + ' from the device?')) { if (await run(cmd([CMD.REMOVE_CONTACT, ...c.pk]), 'Contact removed')) { S.contacts.delete(c.id); openView(null); } } break;
+    case 'aget': adminCli(c, 'get ' + $('#akey').value); break;
+    case 'gpsref': loadGps(); break;
+    case 'advert0': run(cmd([CMD.ADVERT, 0]), 'Advert sent'); break;
+    case 'advert1': run(cmd([CMD.ADVERT, 1]), 'Flood advert sent'); break;
+    case 'reboot': if (confirm('Reboot the Cardputer?')) { ws.send(Uint8Array.from([CMD.REBOOT, ...enc.encode('reboot')])); toast('Rebooting…'); } break;
+    case 'clearhist': if (confirm('Clear all message history in this browser?')) { S.store = {convs: {}, read: {}, shut: S.store.shut}; saveStore(); toast('History cleared'); } break;
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.classList.contains('flt')) { S.filter = e.target.value; renderSide(); }
+  if (e.target.id === 'txt') updateSug();
+  if (e.target.id === 'spre' && e.target.value !== '') { const p = PRESETS[+e.target.value]; $('#sfreq').value = p[1]; $('#sbw').value = p[2]; $('#ssf').value = p[3]; $('#scr').value = p[4]; if (p[5]) $('#shash').value = p[5] - 1; }
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = e.target.id, c = S.view && (S.view.node ? S.contacts.get(S.view.node) : S.view.c);
+  if (id === 'login') return connect($('#pin').value.trim());
+  if (e.target.classList.contains('compose') && id !== 'acli') { const i = $('#txt'), t = i.value.trim(); closeSug(); if (t && await sendText(t) !== false) i.value = ''; return; }
+  if (id === 'alogin') return adminLogin(c, $('#apwd').value);
+  if (id === 'acli') { const i = $('#acmd'); if (i.value.trim()) adminCli(c, i.value.trim()); i.value = ''; return; }
+  if (id === 'aset') { const v = $('#aval').value.trim(); if (v) adminCli(c, 'set ' + $('#akey').value + ' ' + v); return; }
+  if (id === 'apass') { const v = $('#anew').value; if (v && confirm('Change the admin password of ' + c.name + '?')) { adminCli(c, 'password ' + v); $('#anew').value = ''; } return; }
+  if (id === 'fname') { const n = $('#sname').value.trim(); if (await run(cmd([CMD.SET_NAME, ...enc.encode(n).subarray(0, 31)]), 'Name saved')) { S.self.name = n; renderTop(); } return; }
+  if (id === 'fpos') {
+    const lat = parseFloat($('#slat').value), lon = parseFloat($('#slon').value), s = S.self;
+    if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return toast('Invalid coordinates');
+    if (await run(cmd([CMD.SET_LATLON, ...le32(Math.round(lat * 1e6)), ...le32(Math.round(lon * 1e6))])) &&
+        await run(cmd([CMD.SET_OTHER, s.manualAdd, s.telem, +$('#sloc').value, s.multiAcks]), 'Position saved')) { s.lat = lat; s.lon = lon; s.advLoc = +$('#sloc').value; }
+    return;
+  }
+  if (id === 'fgps') {
+    const on = +$('#sgps').value;
+    await run(cmd([CMD.SET_VAR, ...enc.encode('gps:' + on)]), on ? 'GPS switched on' : 'GPS switched off');
+    return loadGps();
+  }
+  if (id === 'fradio') {
+    const f = parseFloat($('#sfreq').value), bw = parseFloat($('#sbw').value), sf = +$('#ssf').value, cr = +$('#scr').value, tx = +$('#stx').value, hm = +$('#shash').value;
+    if (!(f >= 150 && f <= 2500 && bw >= 7 && bw <= 500 && sf >= 5 && sf <= 12 && cr >= 5 && cr <= 8)) return toast('Invalid radio settings');
+    if (!Number.isInteger(tx) || tx < -9 || tx > S.self.maxTx) return toast('TX power must be -9 to ' + S.self.maxTx + ' dBm');
+    if (!confirm('Apply these radio settings? You will lose contact with nodes using different settings.')) return;
+    if (await run(cmd([CMD.SET_RADIO, ...le32(Math.round(f * 1000)), ...le32(Math.round(bw * 1000)), sf, cr, S.dev.repeat])) && await run(cmd([CMD.SET_TX, tx & 255])) &&
+        await run(cmd([CMD.SET_HASH_MODE, 0, hm]), 'Radio settings saved')) { Object.assign(S.self, {freq: f, bw, sf, cr, tx}); S.dev.hashMode = hm; }
+    return;
+  }
+  if (id === 'fscope') {
+    const n = $('#sscope').value.trim().replace(/^#+/, '');
+    if (n && !/^[-0-9A-Za-z\u0080-￿]+$/.test(n)) return toast('Region names can only contain letters, digits and -');
+    const frame = n ? [CMD.SET_SCOPE, ...padStr(n, 31), ...hashtagKey('#' + n)] : [CMD.SET_SCOPE];
+    if (await run(cmd(frame), n ? 'Region set to #' + n : 'Region cleared')) S.scope = n;
+    return;
+  }
+  if (id === 'fch') {
+    let name = $('#chname').value.trim(), key = $('#chkey').value.trim().toLowerCase(), secret;
+    if (name.startsWith('#')) secret = hashtagKey(name);
+    else if (!key) { secret = new Uint8Array(16); crypto.getRandomValues(secret); }
+    else if (/^[0-9a-f]{32}$/.test(key)) secret = unhex(key);
+    else return toast('Secret key must be 32 hex characters');
+    const used = new Set(S.channels.map(x => x.idx)); let idx = 0; while (used.has(idx)) idx++;
+    if (idx >= S.maxChannels) return toast('No free channel slots');
+    if (await run(cmd([CMD.SET_CHANNEL, idx, ...padStr(name, 32), ...secret]), 'Channel added')) { await loadChannels(); render(); if (!name.startsWith('#') && !key) prompt('Secret key for this channel (share it with the people who should join):', hex(secret)); }
+  }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.view && S.view.conv) { S.store.read[S.view.conv] = (S.store.convs[S.view.conv] || []).length; saveStore(); renderSide(); } });
+
+// ---------------------------------------------------------------- connection
+function connect(pin) {
+  const msg = $('#loginmsg'); msg.textContent = 'Connecting…';
+  if (ws) { ws.onclose = null; ws.close(); }
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => ws.send('auth:' + pin);
+  ws.onmessage = ev => {
+    if (typeof ev.data === 'string') {
+      if (ev.data === 'ok') { ready = true; sessionStorage.setItem('pin', pin); if (S.self) { renderTop(); pump(); syncMsgs(); } else start().catch(e => { msg.textContent = e.message; }); }
+      else { sessionStorage.removeItem('pin'); showLogin(ev.data === 'locked' ? 'Too many attempts. Wait a minute and try again.' : 'Wrong PIN.'); }
+      return;
+    }
+    onFrame(new Uint8Array(ev.data));
+  };
+  ws.onclose = () => {
+    const was = ready; ready = false;
+    if (cur) { clearTimeout(cur.timer); cur.rej(new Error('Disconnected')); cur = null; }
+    while (queue.length) queue.shift().rej(new Error('Disconnected'));
+    if (S.self && was) { renderTop(); toast('Disconnected. Reconnecting…'); setTimeout(() => { const p = sessionStorage.getItem('pin'); if (p) connect(p); else showLogin(''); }, 3000); }
+    else if (!S.self) msg.textContent = msg.textContent === 'Connecting…' ? 'Could not connect to the device.' : msg.textContent;
+    else setTimeout(() => { const p = sessionStorage.getItem('pin'); if (p && !ready) connect(p); }, 5000);
+  };
+}
+function showLogin(text) { $('#app').style.display = 'none'; $('#login').style.display = 'block'; $('#loginmsg').textContent = text; S.self = null; }
+{ const p = sessionStorage.getItem('pin'); if (p) { $('#pin').value = p; connect(p); } }
+</script>
+</body>
+</html>

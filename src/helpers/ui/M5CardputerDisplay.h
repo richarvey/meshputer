@@ -2,6 +2,7 @@
 
 #include <M5Cardputer.h>
 #include "DisplayDriver.h"
+#include <CardputerDebug.h>   // from variants/m5stack_cardputer
 
 // M5Cardputer uses standard color constants
 #ifndef TFT_BLACK
@@ -21,8 +22,6 @@ private:
   uint16_t cursor_y = 0;
   uint16_t text_size = 1;
   uint16_t _color = 0xFFFF;  // White
-  uint16_t _light_color = TFT_WHITE;  // Default foreground
-  uint16_t _dark_color = TFT_BLACK;   // Default background
   static const uint16_t SCREEN_WIDTH = 240;
   static const uint16_t SCREEN_HEIGHT = 135;
   static const uint8_t CHAR_WIDTH = 6;
@@ -33,11 +32,15 @@ public:
 
   bool begin() {
     _isOn = true;
-    M5.Display.setRotation(1);  // Landscape orientation
+    // Landscape orientation. Newer M5GFX versions already start the Cardputer in landscape
+    // (panel rotation offset), older ones need rotation 1, so only rotate if still in portrait.
+    if (M5.Display.width() < M5.Display.height()) {
+      M5.Display.setRotation(M5.Display.getRotation() ^ 1);
+    }
     M5.Display.fillScreen(TFT_BLACK);
     M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
     M5.Display.setTextSize(1);
-    Serial.println("M5Cardputer Display initialized");
+    DBG_SERIAL.println("M5Cardputer Display initialized");
     return true;
   }
 
@@ -57,21 +60,10 @@ public:
     }
   }
 
-  void startFrame(Color bkg = DARK) override {
+  void startFrame(ColorVal bkg = UIColor::window_bkg) override {
     if (!_isOn) return;
     // Clear screen at start of each frame
-    uint16_t bgColor;
-    switch(bkg) {
-      case DARK:   bgColor = _dark_color; break;
-      case LIGHT:  bgColor = _light_color; break;
-      case RED:    bgColor = TFT_RED; break;
-      case GREEN:  bgColor = TFT_GREEN; break;
-      case BLUE:   bgColor = TFT_BLUE; break;
-      case YELLOW: bgColor = TFT_YELLOW; break;
-      case ORANGE: bgColor = TFT_ORANGE; break;
-      default:     bgColor = _dark_color; break;
-    }
-    M5.Display.fillScreen(bgColor);
+    M5.Display.fillScreen(bkg);
     cursor_x = 0;
     cursor_y = 0;
   }
@@ -99,27 +91,22 @@ public:
     M5.Display.setTextSize(sz);
   }
 
-  void setColor(Color c) override {
-    switch(c) {
-      case DARK:   _color = _dark_color; break;
-      case LIGHT:  _color = _light_color; break;
-      case RED:    _color = TFT_RED; break;
-      case GREEN:  _color = TFT_GREEN; break;
-      case BLUE:   _color = TFT_BLUE; break;
-      case YELLOW: _color = TFT_YELLOW; break;
-      case ORANGE: _color = TFT_ORANGE; break;
-      default:     _color = _light_color; break;
-    }
-    M5.Display.setTextColor(_color, _dark_color);
+  void setColor(ColorVal c) override {
+    _color = c;
+    M5.Display.setTextColor(_color, UIColor::window_bkg);
   }
-  
-  // Methods to customize theme colors
+
+  // Theme colors (RGB565): foreground = UIColor::primary_txt, background = UIColor::window_bkg
   void setLightColor(uint16_t color) {
-    _light_color = color;
+    UIColor::primary_txt = color;
+    UIColor::title_txt = color;
+    UIColor::popup_txt = color;
   }
-  
+
   void setDarkColor(uint16_t color) {
-    _dark_color = color;
+    UIColor::window_bkg = color;
+    UIColor::title_bkg = color;
+    UIColor::popup_bkg = color;
   }
 
   void print(const char* str) override {

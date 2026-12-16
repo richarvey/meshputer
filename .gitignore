@@ -35,3 +35,7 @@ __pycache__/
 *.bak
 *.swp
 *~
+variants/m5stack_cardputer/web/web_ui_gz.h
+
+# Local tooling
+.claude/

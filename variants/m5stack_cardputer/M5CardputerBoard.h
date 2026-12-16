@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <M5Cardputer.h>
 #include "helpers/ESP32Board.h"
+#include "CardputerDebug.h"
 
 #define PIN_VBAT_READ 10
 #define BATTERY_SAMPLES 8
@@ -35,12 +36,12 @@ public:
     M5.In_I2C.writeRegister8(0x43, 0x01, 0xFF, 100000);  
     delay(200); 
 
-    Serial.println("LoRa Cap I/O expander (PI4IOE at 0x43 on SDA=8,SCL=9) configured");
+    DBG_SERIAL.println("LoRa Cap I/O expander (PI4IOE at 0x43 on SDA=8,SCL=9) configured");
 
-    Serial.println("M5Stack Cardputer-Adv initialized");
-    Serial.print("Battery voltage: ");
-    Serial.print(getBattMilliVolts());
-    Serial.println(" mV");
+    DBG_SERIAL.println("M5Stack Cardputer-Adv initialized");
+    DBG_SERIAL.print("Battery voltage: ");
+    DBG_SERIAL.print(getBattMilliVolts());
+    DBG_SERIAL.println(" mV");
   }
 
   uint16_t getBattMilliVolts() override {
@@ -77,8 +78,8 @@ public:
       esp_sleep_enable_timer_wakeup(secs * 1000000ULL);
     }
     
-    Serial.println("Entering deep sleep...");
-    Serial.flush();
+    DBG_SERIAL.println("Entering deep sleep...");
+    DBG_SERIAL.flush();
     esp_deep_sleep_start();
   }
 };
