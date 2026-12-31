@@ -11,7 +11,7 @@
  *    N type name        add a made-up contact (ADV_TYPE_*)
  *    X name             delete the contact with exactly this name
  *    A 0..3 text        pretend the managed node answered: 0 login as guest, 1 login as admin, 2 status, 3 command reply
- *    V                  battery and charger state, then pretend to be charging until the next update
+ *    V                  battery and charger state
  *    P dBm              transmit power
  *    L                  check the LED signal
  *    B 1 / B 0          LED test: pulse on, also when touched / off

@@ -135,11 +135,17 @@ void UITask::loop() {
 
   manageLoop(now);
 
+  if ((int32_t)(now - _next_power) >= 0) {   // often: plugging in should show at once
+    _next_power = now + 1000;
+    uint8_t power = board.getPowerState();
+    if (power != _power) { _power = power; _next_status = now; }
+  }
+
   if ((int32_t)(now - _next_status) >= 0) {   // clock, battery, connection state, "heard ... ago"
     _next_status = now + (_screen == Screen::INFO ? 1000 : 5000);
     int mv = getBattMilliVolts();
     _batt = mv == 0 ? -1 : constrain((mv - 3300) * 100 / (4150 - 3300), 0, 100);
-    _charging = board.isCharging();
+    if (_batt >= 0 && _power == CoreS3Board::CHARGED) _batt = 100;   // it settles a little below the charging voltage
     _list_dirty = _dirty = true;
   }
 

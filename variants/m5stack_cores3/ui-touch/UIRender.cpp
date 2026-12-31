@@ -217,8 +217,8 @@ int UITask::renderStatus() {
     uint16_t c = _batt > 40 ? C_GREEN : _batt > 15 ? C_AMBER : C_RED;
     _g->drawRoundRect(x, y - 6, 22, 12, 3, C_WHITE);
     _g->fillRect(x + 22, y - 2, 2, 5, C_WHITE);
-    _g->fillRect(x + 2, y - 4, max(1, 18 * _batt / 100), 8, _charging ? C_GREEN : c);
-    if (_charging) {   // lightning bolt with a dark edge
+    _g->fillRect(x + 2, y - 4, max(1, 18 * _batt / 100), 8, _power ? C_GREEN : c);
+    if (_power != CoreS3Board::ON_BATTERY) {   // lightning bolt with a dark edge
       for (int i = 4; i >= 0; i--) {
         int bx = x + 11 + (i == 1) - (i == 2), by = y + (i == 3) - (i == 4);
         uint16_t bolt = i ? 0 : C_WHITE;
@@ -808,7 +808,7 @@ void UITask::renderInfo() {
   line("Packets sent", C_ORANGE, "%u", (unsigned)radio_driver.getPacketsSent());
   line("Receive errors", TXT, "%u", (unsigned)radio_driver.getPacketsRecvErrors());
   line("Contacts", TXT, "%d of %d", the_mesh.getNumContacts(), MAX_CONTACTS);
-  if (_batt >= 0) line("Battery", _charging ? C_GREEN : TXT, _charging ? "%d%%, charging" : "%d%%", _batt); else line("Battery", MUTED, "not fitted");
+  if (_batt >= 0) line("Battery", _power ? C_GREEN : TXT, _power == CoreS3Board::CHARGING ? "%d%%, charging" : _power == CoreS3Board::CHARGED ? "%d%%, full" : _power ? "%d%%, plugged in" : "%d%%", _batt); else line("Battery", MUTED, "not fitted");
   line("Running for", TXT, "%u:%02u:%02u", (unsigned)(up / 3600), (unsigned)(up / 60 % 60), (unsigned)(up % 60));
   line("Free memory", TXT, "%u KB + %u KB", (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getFreePsram() / 1024));
   int content = y + _scroll - HEADER_H + 6;

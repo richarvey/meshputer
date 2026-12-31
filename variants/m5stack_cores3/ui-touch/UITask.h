@@ -149,7 +149,8 @@ class UITask : public AbstractUITask {
   struct { char title[32]; char text[UI_TEXT_LEN]; uint16_t color; uint32_t until; bool has_conv; Conv conv; } _toast = {};
   uint32_t _last_recv = 0, _last_sent = 0, _rx_flash = 0, _tx_flash = 0;
   int _batt = -1;
-  bool _charging = false;
+  uint8_t _power = 0;        // CoreS3Board::PowerState
+  uint32_t _next_power = 0;
   uint32_t _next_status = 0;
 
   // settings

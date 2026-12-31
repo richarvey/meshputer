@@ -26,7 +26,14 @@ public:
     return mv > 2500 ? mv : 0;
   }
 
-  bool isCharging() { return getBattMilliVolts() > 0 && M5.Power.Axp2101.isCharging(); }
+  enum PowerState : uint8_t { ON_BATTERY, PLUGGED_IN, CHARGING, CHARGED };
+  // of the battery, ON_BATTERY if there is none
+  PowerState getPowerState() {
+    uint8_t s = M5.Power.Axp2101.readRegister8(0x00);   // AXP2101 status 1: bit 5 = USB power good, bit 3 = battery present
+    if ((s & 0x28) != 0x28) return ON_BATTERY;
+    if (M5.Power.Axp2101.isCharging()) return CHARGING;
+    return (M5.Power.Axp2101.readRegister8(0x01) & 7) == 4 ? CHARGED : PLUGGED_IN;   // status 2, bits 2-0: 4 = charge done
+  }
 
   const char* getManufacturerName() const override { return "M5Stack CoreS3"; }
 };

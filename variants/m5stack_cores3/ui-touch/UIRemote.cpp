@@ -100,10 +100,8 @@ void UIRemote::loop(UITask& ui) {
         break;
       }
       case 'V':
-        Serial.printf("battery %d mV %d%%, charging %d, status %02x %02x, ", ui.getBattMilliVolts(), ui._batt, board.isCharging(),
+        Serial.printf("battery %d mV %d%%, power state %d, status %02x %02x, ", ui.getBattMilliVolts(), ui._batt, board.getPowerState(),
           M5.Power.Axp2101.readRegister8(0x00), M5.Power.Axp2101.readRegister8(0x01));
-        ui._charging = ui._dirty = true;
-        ui._next_status = millis() + 5000;
         break;
       case 'P':
         the_mesh.getNodePrefs()->tx_power_dbm = constrain(a, 0, MAX_LORA_TX_POWER);
