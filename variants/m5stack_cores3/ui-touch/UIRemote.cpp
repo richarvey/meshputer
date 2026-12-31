@@ -157,6 +157,27 @@ void UIRemote::loop(UITask& ui) {
         Serial.printf("step %d phase %d nodes %d sent %u secs %u erased %d heap %u error '%s', ", ui._up.step, (int)ui._ble.phase(), ui._up.num_nodes,
           (unsigned)ui._ble.sent(), (unsigned)ui._ble.seconds(), ui._ble.erased(), (unsigned)ESP.getFreeHeap(), ui._ble.error());
         break;
+      case 'E': ui.bitchatSend(line + 2); break;   // in the open bitchat chat
+      case 'J': {   // the data of the last picture or recording: 0 = of others, 1 = ours
+        BitchatMedia* m = nullptr;
+        for (int i = 0; i < ui._bc.num_msgs; i++) if (ui._bc.msgs[i].media && ui._bc.msgs[i].outgoing == (a == 1)) m = ui._bc.msgs[i].media;
+        if (a == 2 && ui._bc.shot) { static BitchatMedia s; s.data = ui._bc.shot; s.len = ui._bc.shot_len; m = &s; }
+        Serial.printf("BIN%u\n", m && m->data ? (unsigned)m->len : 0);
+        for (size_t at = 0; m && m->data && at < m->len; ) at += Serial.write(m->data + at, min<size_t>(m->len - at, 1024));
+        break;
+      }
+      case 'Y': {   // state of bitchat
+        auto& b = ui._bc;
+        Serial.printf("bluetooth %d, running %d, links %d, near %d, msgs %d, dropped %u, stack %u, heap %u, biggest %u, companion %d\n", b.bluetooth, b.links && b.links->running(),
+          b.links ? b.links->numLinks() : 0, b.ready ? b.mesh->numNear() : 0, b.num_msgs, b.links ? (unsigned)b.links->dropped() : 0, (unsigned)uxTaskGetStackHighWaterMark(NULL),
+          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), ui.isBluetoothEnabled());
+        Serial.printf(" screen %d, camera %d, recording %d %u ms level %d, playing %d %u ms, psram %u\n", ui._display->isOn(), ui._camera.running(), ui._voice.recording(), (unsigned)ui._voice.recorded(), ui._voice.level(), ui._voice.playing(), (unsigned)ui._voice.played(), (unsigned)ESP.getFreePsram());
+        BleLinks::Info l;
+        for (int i = 0; b.links && i < 8; i++) if (b.links->info(i, l)) Serial.printf(" link %d %s mtu %d queued %d peer %d\n", i, l.client ? "ours" : "theirs", l.mtu, l.queued, b.mesh->linkedPeer(i));
+        for (int i = 0; b.ready && i < bitchat::Mesh::MAX_PEERS; i++) if (auto* p = b.mesh->peer(i)) Serial.printf(" peer %d %s near %d link %d secure %d\n", i, p->nick, p->near, p->link, p->secure());
+        for (int i = max(0, b.num_msgs - 6); i < b.num_msgs; i++) Serial.printf(" msg %s '%.60s' state %d unread %d private %d\n", b.msgs[i].outgoing ? "out" : b.msgs[i].name, b.msgs[i].text, b.msgs[i].state, b.msgs[i].unread, !b.msgs[i].chat.broadcast());
+        break;
+      }
       case 'V':
         Serial.printf("battery %d mV %d%%, power state %d, status %02x %02x, ", ui.getBattMilliVolts(), ui._batt, ui._power,
           M5.Power.Axp2101.readRegister8(0x00), M5.Power.Axp2101.readRegister8(0x01));

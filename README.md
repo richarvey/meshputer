@@ -45,6 +45,7 @@ Use either one on its own with its screen and keyboard, from a browser through t
 | Manage repeaters | In the web app | On the device too |
 | Update repeater firmware | No | Over Bluetooth, from an SD card (nRF52 repeaters) |
 | Reply to or privately message the sender of a channel message | Reply in the web app | On the device |
+| [bitchat](#bitchat) | No | Text, photos and voice messages with the bitchat phone apps nearby |
 | Light for private messages | No | LEDs on the base pulse blue |
 | Clock | Set by the MeshCore app, web app or GPS | Set by the MeshCore app or web app, and over the internet when on WiFi |
 
@@ -192,7 +193,7 @@ These were taken before the home screens were reorganised, so the bottom bar loo
 
 ## Using the CoreS3
 
-The CoreS3 starts with the app menu: **MeshCore** and **Firmware Updater**. MeshCore keeps running whichever app is open, so messages still arrive. To return to the menu, tap the four squares at the top left, or press Esc in the chat list.
+The CoreS3 starts with the app menu: **MeshCore**, **bitchat** and **Updater**. MeshCore keeps running whichever app is open, so messages still arrive. To return to the menu, tap the four squares at the top left, or press Esc in the chat list.
 
 | Tab | Shows |
 |-----|-------|
@@ -222,12 +223,28 @@ Everything can be done by touch. These keys on the Faces keyboard work too:
 | Sym + 0 (Esc) | Back |
 | Any letter | Search the list |
 
-### Firmware Updater
+### bitchat
+
+Talks to the [bitchat](https://bitchat.free/) apps for iPhone and Android over Bluetooth, without internet, accounts or LoRa. Open bitchat on a phone nearby, and both find each other by themselves. Devices in between pass messages on.
+
+- **#mesh** is for everybody nearby. Tap a person in the list to write to them privately; private messages, photos and voice messages are encrypted end to end
+- **Photos:** tap the camera button, take the picture with the camera above the screen, then send it or try again. Tap a photo in a chat to see it on the whole screen
+- **Voice messages:** tap the microphone, speak for up to 30 seconds, then tap send, or the cross to throw it away. Tap a voice message to play it. The volume is the one in **Settings → Alerts**
+- **Delivery:** "sent" turns into "delivered" when the other phone confirms a private message. Photos and long recordings take up to about 20 seconds. Tap a message that failed to send it again
+- **Settings** (the gear): your nickname, your fingerprint to compare with somebody else's, and **Erase everything**, which also gives you a new identity
+
+Good to know:
+
+- While bitchat is open it uses the Bluetooth connection, so the MeshCore phone app is disconnected. It can connect again when you leave bitchat. With **Keep running** on, bitchat stays connected in the background instead.
+- Messages, photos and recordings are only kept in memory. They are gone after a restart, and the oldest make room for new ones.
+- JPEG and PNG pictures can be shown, GIF, WebP and progressive JPEG can not. Videos and other files, groups, and the channels bitchat has over the internet are not supported.
+
+### Updater
 
 Puts new MeshCore firmware on a repeater over Bluetooth, without taking it down or connecting a cable. It works with **nRF52** repeaters, such as the RAK4631, Heltec T114 and T-Echo. Repeaters with an ESP32, such as the Heltec V3, are updated over their own WiFi instead and do not show up here.
 
 1. Copy the repeater's `.zip` file from the [MeshCore releases](https://github.com/meshcore-dev/MeshCore/releases) to a microSD card (FAT32) and put it in the CoreS3.
-2. Open **Firmware Updater** and choose the file. It is checked for damage first.
+2. Open **Updater** and choose the file. It is checked for damage first.
 3. Put the repeater in update mode: under **Nodes**, log in to it as admin, then choose **Firmware update mode**. If you do this after choosing the file, you come straight back to the updater.
 4. Stay within a few metres, choose the repeater in the list and tap **Update**. Keep both devices on until it is finished.
 
@@ -326,11 +343,14 @@ Every pull request, and every push to `master`, is built for both devices by Git
 
 - Meshputer is a fork of [MeshCore-Cardputer-ADV](https://github.com/Stachugit/MeshCore-Cardputer-ADV) by **Stachu**, who created the Cardputer keyboard and screen interface this firmware is built on.
 - Built on the [MeshCore](https://github.com/meshcore-dev/MeshCore) mesh networking firmware.
+- The bitchat app on the CoreS3 follows the protocol of [bitchat](https://github.com/permissionlesstech/bitchat), which is in the public domain. It is not an official bitchat app.
 - Cap LoRa-1262 compatibility fixes based on work by [sosprz](https://github.com/sosprz/meshcore-cardputer-adv).
 
 ## License
 
 Same license as MeshCore. See [license.txt](license.txt).
+
+The CoreS3 firmware also contains Espressif's audio codec, which PlatformIO downloads when building. It may only be used on Espressif chips, see [its license](variants/m5stack_cores3/media/esp_audio_codec-LICENSE.txt).
 
 ## Disclaimer
 

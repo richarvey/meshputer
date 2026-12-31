@@ -13,7 +13,7 @@ extern MyMesh the_mesh;
 #define FRAME_MILLIS     30
 #define DRAG_START       10     // pixels
 #define HOLD_MILLIS      550
-#define MESSAGE_LIGHT    0x0030FF   // blue
+
 #define HOME_BODY_TOP    32
 
 const AccentColor ACCENTS[] = {
@@ -35,6 +35,7 @@ void UITask::begin(DisplayDriver* disp, SensorManager* sensors, NodePrefs* prefs
   _list = (ListEntry*)ps_calloc(MAX_CONTACTS + MAX_GROUP_CHANNELS, sizeof(ListEntry));
   _log = (LogLine*)ps_calloc(UI_MAX_LOG, sizeof(LogLine));
   loadSettings();
+  bitchatLoad();
   if (!_bt_enabled) disableBluetooth();
   if (disp == nullptr || _msgs == nullptr || _list == nullptr || _log == nullptr) return;   // carry on without a UI
 
@@ -135,6 +136,7 @@ void UITask::loop() {
 
   manageLoop(now);
   updateLoop(now);
+  bitchatLoop(now);
 
   if ((int32_t)(now - _next_power) >= 0) {   // often: plugging in should show at once
     _next_power = now + 1000;
@@ -152,7 +154,8 @@ void UITask::loop() {
 
   if (_display->isOn()) {
     uint32_t timeout = _prefs->ui_auto_off_delay * 1000UL;
-    if (timeout && now - _last_active > timeout && !_touch.down) {
+    // signed: a message that has just arrived sets _last_active to a time after 'now'
+    if (timeout && (int32_t)(now - _last_active) > (int32_t)timeout && !_touch.down) {
       _display->turnOff();
     } else if (_dirty && (int32_t)(now - _next_frame) >= 0) {
       _dirty = false;
@@ -194,6 +197,8 @@ void UITask::back() {
   else if (_screen == Screen::CONSOLE || (_screen == Screen::EDIT && (_edit == S_M_PASSWORD || _edit == S_M_VALUE))) go(Screen::MANAGE);
   else if (_screen == Screen::UPDATE) updateBack();
   else if (_screen == Screen::APPS) { }
+  else if (bitchatShown()) bitchatBack();
+  else if (_screen == Screen::EDIT && _edit == S_BC_NICK) go(Screen::BC_SETTINGS);
   else if (_screen != Screen::HOME) go(Screen::HOME);
   else if (_filter[0]) { _filter[0] = 0; _list_dirty = true; }
   else if (_tab != Tab::CHATS) setTab(Tab::CHATS);
@@ -249,7 +254,7 @@ void UITask::handleTouch(bool down, int x, int y) {
       if (x != t.x) setSlider(t.zone, x);
     } else if (t.drag && t.vertical && _modal == Modal::NONE) {
       if (y != t.y) {
-        int step = _screen == Screen::CHAT || _screen == Screen::CONSOLE ? y - t.y : t.y - y;
+        int step = _screen == Screen::CHAT || _screen == Screen::CONSOLE || _screen == Screen::BC_CHAT ? y - t.y : t.y - y;
         scrollBy(step);
         t.speed = 0.5f * t.speed + 0.5f * step / max<uint32_t>(now - t.moved, 1);
         t.moved = now;
@@ -317,6 +322,7 @@ void UITask::onSwipe(int dx) {
 
 void UITask::onHold(const Zone& z) {
   if (z.act == A_ROW && z.arg < _num_list) openSheet(_list[z.arg].conv);
+  if (z.act == A_BITCHAT && z.arg >= B_MESSAGE && _screen == Screen::BC_CHAT) bitchatMenu(z.arg - B_MESSAGE);
 }
 
 void UITask::onTap(const Zone& z) {
@@ -324,7 +330,7 @@ void UITask::onTap(const Zone& z) {
   switch (z.act) {
     case A_TAB:     setTab((Tab)z.arg); break;
     case A_BACK:    _osk = false; back(); break;
-    case A_SEND:    if (_screen == Screen::CONSOLE) handleKey(KB_ENTER); else sendMessage(); break;
+    case A_SEND:    if (_screen == Screen::CONSOLE || _screen == Screen::BC_CHAT) handleKey(KB_ENTER); else sendMessage(); break;
     case A_FIELD:   _osk = !_osk; break;
     case A_SEARCH:  if (_osk || _filter[0]) { _osk = false; _filter[0] = 0; _list_dirty = true; } else _osk = true; break;
     case A_MORE:    openSheet(_chat); break;
@@ -350,6 +356,7 @@ void UITask::onTap(const Zone& z) {
     case A_APPS:    _osk = false; go(Screen::APPS); break;
     case A_APP:     openApp(z.arg); break;
     case A_UPDATE:  updateTap(z.arg); break;
+    case A_BITCHAT: bitchatTap(z.arg); break;
     case A_PICK:    onPick(z.arg); break;
     case A_SHEET:   onSheet(z.arg); break;
     case A_SAVE:    saveEdit(); break;
@@ -358,6 +365,7 @@ void UITask::onTap(const Zone& z) {
     case A_TOAST:
       _toast.until = 0;
       if (_toast.has_conv) openChat(_toast.conv);
+      else if (_toast.bitchat) bitchatOpen(_toast.peer);
       break;
     case A_ROW:
       if (z.arg < _num_list) {
@@ -416,13 +424,15 @@ void UITask::handleKey(uint8_t key) {
       return;
 
     case Screen::APPS:
-      if (key == KB_LEFT || key == KB_UP) _app = 0;
-      else if (key == KB_RIGHT || key == KB_DOWN) _app = 1;
-      else if (key == KB_TAB) _app ^= 1;
+      if (key == KB_LEFT || key == KB_UP) _app = max(_app - 1, 0);
+      else if (key == KB_RIGHT || key == KB_DOWN) _app = min(_app + 1, 2);
+      else if (key == KB_TAB) _app = (_app + 1) % 3;
       else if (key == KB_ENTER) openApp(_app);
       return;
 
     case Screen::UPDATE: updateKey(key); return;
+    case Screen::BITCHAT: case Screen::BC_CHAT: case Screen::BC_SETTINGS: case Screen::BC_PERSON:
+    case Screen::BC_CAMERA: case Screen::BC_PHOTO: bitchatKey(key); return;
 
     case Screen::MANAGE:
       if (key == KB_LEFT) { back(); return; }
@@ -430,7 +440,7 @@ void UITask::handleKey(uint8_t key) {
       break;
 
     case Screen::EDIT: {
-      size_t size = _edit == S_M_PASSWORD || _edit == S_M_VALUE ? manageEditSize() : _edit == S_PASSWORD ? sizeof(_prefs->wifi_pwd) : _edit == S_SSID ? sizeof(_prefs->wifi_ssid)
+      size_t size = _edit == S_BC_NICK ? sizeof(_bc.nick) : _edit == S_M_PASSWORD || _edit == S_M_VALUE ? manageEditSize() : _edit == S_PASSWORD ? sizeof(_prefs->wifi_pwd) : _edit == S_SSID ? sizeof(_prefs->wifi_ssid)
                   : _edit == S_REGION ? sizeof(_prefs->default_scope_name) : _edit == S_CH_KEY ? 33
                   : _edit == S_CH_HASHTAG || _edit == S_CH_JOIN || _edit == S_CH_CREATE ? sizeof(_channel_name) : sizeof(_prefs->node_name);
       if (key == KB_ENTER) saveEdit();
@@ -500,7 +510,8 @@ void UITask::onSetting(int id) {
 
     case S_BLUETOOTH:
       _bt_enabled = !_bt_enabled;
-      if (_bt_enabled) enableBluetooth(); else disableBluetooth();
+      if (_bc.bluetooth) { }   // bitchat has it, and gives it back
+      else if (_bt_enabled) enableBluetooth(); else disableBluetooth();
       saveSettings();
       break;
     case S_WIFI:
@@ -621,6 +632,7 @@ void UITask::saveEdit() {
     return;
   }
   if (_edit == S_M_VALUE) { manageSaveValue(); return; }
+  if (_edit == S_BC_NICK) { bitchatNick(_edit_text); return; }
   if (_edit == S_REGION) {
     the_mesh.setDefaultScope(_edit_text);
   } else {
@@ -725,11 +737,13 @@ void UITask::onConfirm() {
   _modal = Modal::NONE;
   if (_confirm == S_M_REBOOT || _confirm == S_M_OTA || _confirm == S_M_REPEAT) { manageConfirmed(); return; }
   if (_confirm == S_U_START) { updateConfirmed(); return; }
+  if (_confirm == S_BC_ERASE) { bitchatErase(); return; }
   if (_confirm == S_RESTART) ESP.restart();
   if (_confirm == S_FACTORY_RESET) {
     the_mesh.factoryReset();
     Preferences p;
     if (p.begin("ui_touch", false)) { p.clear(); p.end(); }
+    if (p.begin("bitchat", false)) { p.clear(); p.end(); }
     ESP.restart();
   }
 
@@ -927,12 +941,14 @@ void UITask::toast(uint16_t color, const char* title, const char* text, const Co
   StrHelper::strncpy(_toast.text, text, sizeof(_toast.text));
   _toast.color = color;
   _toast.has_conv = conv != nullptr;
+  _toast.bitchat = false;
   if (conv) _toast.conv = *conv;
   _toast.until = millis() + (conv ? 5000 : 2500);
   _dirty = true;
 }
 
 void UITask::beep(int kind) {
+  if (_voice.recording() || _voice.playing()) return;
   _leds.release();   // shares a pin with the speaker
   M5.Speaker.setVolume(_volume * 25);
   if (kind == 2) {

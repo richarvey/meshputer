@@ -5,6 +5,9 @@
 #include "../CoreS3Display.h"
 #include "../CoreS3Keyboard.h"
 #include "../CoreS3Leds.h"
+#include "../media/Camera.h"
+#include "../media/Voice.h"
+#include "../bitchat/BleLinks.h"
 #include "../updater/BleUpdater.h"
 #include "../updater/SdCard.h"
 
@@ -16,6 +19,7 @@
  */
 
 #define UI_MAX_MESSAGES   200
+#define MESSAGE_LIGHT     0x0030FF   // blue
 #define UI_TEXT_LEN       (MAX_TEXT_LEN + 1)
 
 // a contact or a channel that messages belong to
@@ -100,10 +104,57 @@ struct FirmwareUpdate {
   uint32_t next, drawn;
 };
 
+// a picture or voice message
+struct BitchatMedia {
+  enum Kind : uint8_t { PHOTO, VOICE, OTHER } kind;
+  uint8_t* data;                // nullptr = forgotten, to make room for newer ones
+  size_t len;
+  M5Canvas* small;              // the picture as shown in the chat
+  uint32_t millis;              // length of a voice message
+};
+
+struct BitchatMessage {
+  bitchat::PeerID chat, from;   // chat: the other person, or all 0xFF for everybody
+  char name[24], text[241];     // plain ASCII
+  uint32_t time;
+  uint32_t ref;                 // to hear about its delivery
+  int16_t height;               // layout cache, 0 = not measured yet
+  uint8_t state;                // Mesh::Delivery
+  BitchatMedia* media;          // text describes it then
+  bool outgoing, unread;
+};
+
+// see UIBitchat.cpp. All of it stays in memory only, apart from identity, name and settings
+struct Bitchat {
+  bitchat::Mesh* mesh;
+  BleLinks* links;
+  BitchatMessage* msgs;
+  int num_msgs;
+  bool ready;                   // the mesh has its identity
+  bool bluetooth;               // lent to bitchat
+  bool background;              // setting: keep running
+  bool person_me;               // the fingerprint shown is our own
+  char nick[16];
+  char input[241];
+  bitchat::PeerID chat, picked;
+  char chat_name[24];
+  uint8_t rows[bitchat::Mesh::MAX_PEERS];
+  int num_rows;
+  uint32_t next, second, second_at;
+
+  // the picture being viewed, or just taken
+  M5Canvas* view;
+  uint8_t* shot;                // taken, not sent yet
+  size_t shot_len;
+  uint32_t camera_at;           // when to start it
+  const uint8_t* playing;       // data of the voice message
+  int scroll;                   // of the chat, while a picture is open
+};
+
 struct LogLine { char text[UI_TEXT_LEN]; bool ours; };
 #define UI_MAX_LOG   60
 
-enum class Screen : uint8_t { HOME, CHAT, EDIT, PICK, QR, INFO, MANAGE, CONSOLE, APPS, UPDATE };
+enum class Screen : uint8_t { HOME, CHAT, EDIT, PICK, QR, INFO, MANAGE, CONSOLE, APPS, UPDATE, BITCHAT, BC_CHAT, BC_SETTINGS, BC_CAMERA, BC_PHOTO, BC_PERSON };
 enum class Tab : uint8_t { CHATS, CONTACTS, NODES, SETTINGS };
 enum class Modal : uint8_t { NONE, SHEET, CONFIRM, MESSAGE };
 
@@ -111,7 +162,7 @@ enum class Modal : uint8_t { NONE, SHEET, CONFIRM, MESSAGE };
 enum Act : uint8_t {
   A_NONE, A_TAB, A_ROW, A_BACK, A_SEND, A_FIELD, A_KEY, A_SETTING, A_PICK, A_SLIDER, A_SHEET, A_MORE, A_SEARCH,
   A_SAVE, A_DISMISS, A_CONFIRM, A_TOAST, A_MESSAGE, A_REPLY, A_DIRECT, A_CANCEL_REPLY, A_ADD_CHANNEL, A_MANAGE,
-  A_APPS, A_APP, A_UPDATE
+  A_APPS, A_APP, A_UPDATE, A_BITCHAT
 };
 
 enum Setting : uint8_t {
@@ -120,14 +171,18 @@ enum Setting : uint8_t {
   S_CHANNEL, S_CH_HASHTAG, S_CH_JOIN, S_CH_KEY, S_CH_CREATE,   // steps of adding a channel, not in the settings list
   S_M_PASSWORD, S_M_VALUE, S_M_REBOOT, S_M_OTA, S_M_REPEAT,    // managing another node
   S_U_START,                                                   // updating the firmware of a node
+  S_BC_NICK, S_BC_ERASE,                                       // bitchat
   S_FACTORY_RESET
 };
+
+// arguments of A_BITCHAT. Rows of the list are counted from 0, messages from B_MESSAGE
+enum BitchatAct : int16_t { B_SETTINGS = 200, B_PERSON, B_REPLY, B_DIRECT, B_NICK, B_BACKGROUND, B_ME, B_ERASE, B_CAMERA, B_MIC, B_SHOOT, B_AGAIN, B_SEND_SHOT, B_STOP_MIC, B_SEND_MIC, B_MESSAGE = 1000 };
 
 enum SheetItem : uint8_t { I_OPEN, I_FAVOURITE, I_RESET_PATH, I_DELETE, I_SHARE, I_MANAGE };
 
 struct Zone { int16_t x, y, w, h; uint8_t act; int16_t arg; };
 
-class UITask : public AbstractUITask {
+class UITask : public AbstractUITask, bitchat::Mesh::Listener {
   CoreS3Display* _display = nullptr;
   M5Canvas* _g = nullptr;
   NodePrefs* _prefs = nullptr;
@@ -180,9 +235,12 @@ class UITask : public AbstractUITask {
   char _command[120] = {0};                                  // being typed in the console
   BleUpdater _ble;
   FirmwareUpdate _up = {};
+  Bitchat _bc = {};
+  Camera _camera;
+  Voice _voice;
 
   // status
-  struct { char title[32]; char text[UI_TEXT_LEN]; uint16_t color; uint32_t until; bool has_conv; Conv conv; } _toast = {};
+  struct { char title[32]; char text[UI_TEXT_LEN]; uint16_t color; uint32_t until; bool has_conv; Conv conv; bool bitchat; bitchat::PeerID peer; } _toast = {};
   uint32_t _last_recv = 0, _last_sent = 0, _rx_flash = 0, _tx_flash = 0;
   int _batt = -1;
   uint8_t _power = 0;        // CoreS3Board::PowerState
@@ -258,6 +316,53 @@ class UITask : public AbstractUITask {
   void updateFileTitle(char* dest, size_t size) const;
   void renderUpdate();
 
+  // ---- UIBitchat.cpp
+  void bitchatLoad();
+  void bitchatSave();
+  bool bitchatBegin();
+  void bitchatErase();
+  bool bitchatShown() const;
+  void bitchatLoop(uint32_t now);
+  uint64_t bitchatTime(uint32_t now);
+  int bitchatUnread(const bitchat::PeerID* chat = nullptr) const;
+  void bitchatRead();
+  BitchatMessage& bitchatAdd(const bitchat::PeerID& chat, const char* text, uint32_t time, bool outgoing);
+  void bitchatSend(const char* text);
+  void bitchatOpen(const bitchat::PeerID& chat);
+  void bitchatTap(int id);
+  void bitchatMenu(int i);
+  void bitchatStopMedia();
+  void bitchatNick(const char* nick);
+  void bitchatBack();
+  void bitchatKey(uint8_t key);
+  void bitchatState(char* dest, size_t size, const bitchat::Mesh::Peer* p) const;
+  void renderBitchat();
+  void renderBitchatChat();
+  void renderBitchatSettings();
+  void renderBitchatPerson();
+  void onText(const bitchat::PeerID& from, const char* nick, const char* text, uint64_t time, bool is_private, bool old) override;
+  void onDelivery(uint32_t ref, bitchat::Mesh::Delivery state) override;
+  void onFile(const bitchat::PeerID& from, const char* nick, const bitchat::File& file, uint64_t time, bool is_private) override;
+  // ---- UIBitchatMedia.cpp
+  void bitchatNotify(const bitchat::PeerID& chat, const char* name, const char* text, bool is_private, bool mention, int height);
+  BitchatMedia* bitchatMedia(uint8_t* data, size_t len);
+  void bitchatForget(BitchatMedia*& media);
+  void bitchatMakeRoom();
+  void bitchatSendMedia(uint8_t* data, size_t len);
+  void bitchatSendAgain(BitchatMessage& m);
+  void bitchatMediaLoop(uint32_t now);
+  void bitchatOpenMedia(BitchatMessage& m);
+  void bitchatShoot();
+  bool bitchatView();
+  void bitchatRecord();
+  void bitchatSendVoice();
+  int bitchatHeight(const BitchatMessage& m) const;
+  void renderMedia(const BitchatMessage& m, const char* foot, int y);
+  void renderRecording(int bottom);
+  void renderBitchatCamera();
+  void renderBitchatPhoto();
+  void onPeers() override { _dirty = true; }
+
   void typeKey(char* buf, size_t size, uint8_t key);
   size_t inputLimit() const;
   void sendMessage();
@@ -305,6 +410,10 @@ class UITask : public AbstractUITask {
   void renderChat();
   int messageHeight(ChatMessage& m);
   void renderMessage(ChatMessage& m, int y);
+  int bubbleHeight(const char* from, const char* txt) const;
+  void renderBubble(const char* from, const char* txt, const char* foot, bool outgoing, bool failed, bool delivered, int height, int y);
+  int inputBarHeight(const char* input) const;
+  void renderInputBar(const char* input, int limit, bool media = false);
   void renderEdit();
   void renderPick();
   void renderQR();

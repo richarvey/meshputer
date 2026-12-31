@@ -124,6 +124,24 @@ void UITask::icon(int x, int y, int which, uint16_t c) {
     case IC_APPS:
       for (int i = 0; i < 4; i++) _g->fillSmoothRoundRect(x - 8 + (i & 1) * 10, y - 8 + (i >> 1) * 10, 7, 7, 2, c);
       break;
+    case IC_CAMERA:
+      _g->fillSmoothRoundRect(x - 10, y - 6, 21, 14, 3, c);
+      _g->fillRect(x - 4, y - 9, 9, 4, c);
+      _g->fillSmoothCircle(x, y + 1, 4, C_SURFACE);
+      _g->fillSmoothCircle(x, y + 1, 2, c);
+      break;
+    case IC_MIC:
+      _g->fillSmoothRoundRect(x - 3, y - 9, 7, 12, 3, c);
+      _g->drawArc(x, y - 1, 7, 6, 0, 180, c);
+      _g->fillRect(x, y + 6, 1, 3, c);
+      _g->fillRect(x - 3, y + 8, 7, 2, c);
+      break;
+    case IC_PLAY:
+      _g->fillTriangle(x - 4, y - 7, x + 8, y, x - 4, y + 7, c);
+      break;
+    case IC_STOP:
+      _g->fillRect(x - 5, y - 5, 11, 11, c);
+      break;
     case IC_CHECK:
       _g->drawWideLine(x - 5, y, x - 1, y + 4, 1.3f, c);
       _g->drawWideLine(x - 1, y + 4, x + 6, y - 4, 1.3f, c);
@@ -205,6 +223,12 @@ void UITask::render() {
     case Screen::CONSOLE: renderConsole(); break;
     case Screen::APPS:    renderApps(); break;
     case Screen::UPDATE:  renderUpdate(); break;
+    case Screen::BITCHAT:     renderBitchat(); break;
+    case Screen::BC_CHAT:     renderBitchatChat(); break;
+    case Screen::BC_SETTINGS: renderBitchatSettings(); break;
+    case Screen::BC_PERSON:   renderBitchatPerson(); break;
+    case Screen::BC_CAMERA:   renderBitchatCamera(); break;
+    case Screen::BC_PHOTO:    renderBitchatPhoto(); break;
   }
 
   if (_modal == Modal::SHEET) renderSheet();
@@ -240,8 +264,8 @@ int UITask::renderStatus() {
     _g->fillCircle(x + 7, y + 5, 1, c);
     x -= 8;
   }
-  if (_bt_enabled) {
-    uint16_t c = hasConnection() ? C_WHITE : mix(accent(), C_WHITE, 90);
+  if (_bt_enabled || _bc.bluetooth) {
+    uint16_t c = (_bc.bluetooth ? _bc.links && _bc.links->numLinks() : hasConnection()) ? C_WHITE : mix(accent(), C_WHITE, 90);
     x -= 8;
     _g->drawLine(x + 4, y - 7, x + 4, y + 7, c);
     _g->drawLine(x + 4, y - 7, x + 8, y - 3, c);
@@ -295,6 +319,10 @@ void UITask::renderHeader(const char* title, const char* subtitle, bool back) {
     right = W - 34;
     icon(W - 16, HEADER_H / 2, IC_MORE, C_WHITE);
     zone(W - 40, 0, 40, HEADER_H + 4, A_MORE);
+  } else if (_screen == Screen::BITCHAT || (_screen == Screen::BC_CHAT && !_bc.chat.broadcast())) {
+    right = W - 34;
+    icon(W - 18, HEADER_H / 2, _screen == Screen::BITCHAT ? IC_GEAR : IC_MORE, C_WHITE);
+    zone(W - 44, 0, 44, HEADER_H + 4, A_BITCHAT, _screen == Screen::BITCHAT ? B_SETTINGS : B_PERSON);
   } else if (_screen == Screen::EDIT) {
     right = W - 72;
     button(W - 66, 4, 60, HEADER_H - 8, _edit == S_M_PASSWORD ? "Log in" : _edit == S_CH_JOIN ? "Next" : _edit == S_CH_CREATE ? "Create" : _edit == S_CH_HASHTAG || _edit == S_CH_KEY ? "Join" : "Save", mix(c, C_WHITE, 70), A_SAVE);
@@ -521,61 +549,61 @@ void UITask::renderSettings(int top, int bottom) {
 // ------------------------------------------------ chat ------------------------------------------------
 
 int UITask::messageHeight(ChatMessage& m) {
-  if (m.height == 0) {
-    uint8_t start[24], len[24];
-    m.height = 8 + (m.from[0] ? 13 : 0) + wrap(m.text, BUBBLE_W, start, len, 24) * LINE_H + 13 + 6;
-  }
+  if (m.height == 0) m.height = bubbleHeight(m.from, m.text);
   return m.height;
 }
 
-void UITask::renderMessage(ChatMessage& m, int y) {
+int UITask::bubbleHeight(const char* from, const char* txt) const {
   uint8_t start[24], len[24];
-  int n = wrap(m.text, BUBBLE_W, start, len, 24);
-  char line[UI_TEXT_LEN], foot[40];
+  return 8 + (from[0] ? 13 : 0) + wrap(txt, BUBBLE_W, start, len, 24) * LINE_H + 13 + 6;
+}
 
+void UITask::renderMessage(ChatMessage& m, int y) {
+  char foot[40];
   timeText(foot, sizeof(foot), m.time);
   char* f = foot + strlen(foot);
   if (m.outgoing) strcpy(f, m.failed ? "  not sent" : m.delivered ? "  delivered" : "  sent");
   else if (m.hops == 0xFF) snprintf(f, foot + sizeof(foot) - f, "  direct  %.0f dB", m.snr4 / 4.0f);
   else snprintf(f, foot + sizeof(foot) - f, "  %d hop%s  %.0f dB", m.hops, m.hops == 1 ? "" : "s", m.snr4 / 4.0f);
 
+  renderBubble(m.from, m.text, foot, m.outgoing, m.failed, m.delivered, m.height, y);
+}
+
+void UITask::renderBubble(const char* from, const char* txt, const char* foot, bool outgoing, bool failed, bool delivered, int height, int y) {
+  uint8_t start[24], len[24];
+  int n = wrap(txt, BUBBLE_W, start, len, 24);
+  char line[256];
   _g->setFont(SMALL);
-  int w = max(_g->textWidth(foot), _g->textWidth(m.from));
+  int w = max(_g->textWidth(foot), _g->textWidth(from));
   _g->setFont(BODY);
   for (int i = 0; i < n; i++) {
-    memcpy(line, m.text + start[i], len[i]);
+    memcpy(line, txt + start[i], len[i]);
     line[len[i]] = 0;
     w = max<int>(w, _g->textWidth(line));
   }
   w += 18;
-  int h = m.height - 6, x = m.outgoing ? W - 10 - w : 8;
-  uint16_t bg = m.failed ? mix(C_RED, 0, 90) : m.outgoing ? mix(accent(), 0, 60) : C_SURFACE;
-  uint16_t faint = m.outgoing ? mix(bg, C_WHITE, 170) : MUTED;
+  int h = height - 6, x = outgoing ? W - 10 - w : 8;
+  uint16_t bg = failed ? mix(C_RED, 0, 90) : outgoing ? mix(accent(), 0, 60) : C_SURFACE;
+  uint16_t faint = outgoing ? mix(bg, C_WHITE, 170) : MUTED;
   _g->fillSmoothRoundRect(x, y, w, h, 9, bg);
-  if (m.outgoing) _g->fillRect(x + w - 9, y + h - 9, 9, 9, bg); else _g->fillRect(x, y + h - 9, 9, 9, bg);
+  if (outgoing) _g->fillRect(x + w - 9, y + h - 9, 9, 9, bg); else _g->fillRect(x, y + h - 9, 9, 9, bg);
 
   int ty = y + 5;
-  if (m.from[0]) {
-    text(x + 9, ty + 6, m.from, mix(nameColor(m.from), C_WHITE, 90), SMALL, W - 40);
+  if (from[0]) {
+    text(x + 9, ty + 6, from, mix(nameColor(from), C_WHITE, 90), SMALL, W - 40);
     ty += 13;
   }
   for (int i = 0; i < n; i++, ty += LINE_H) {
-    memcpy(line, m.text + start[i], len[i]);
+    memcpy(line, txt + start[i], len[i]);
     line[len[i]] = 0;
     text(x + 9, ty + 7, line, C_WHITE, BODY);
   }
-  text(x + 9, ty + 7, foot, m.delivered ? rgb(130, 255, 170) : faint, SMALL);
+  text(x + 9, ty + 7, foot, delivered ? rgb(130, 255, 170) : faint, SMALL);
 }
 
 void UITask::renderChat() {
-  // input bar: grows with the text, up to 3 lines
-  uint8_t start[32], len[32];
-  int lines = wrap(_input, W - 86, start, len, 32);
-  if (_input[0] && _input[strlen(_input) - 1] == ' ' && len[lines - 1] < sizeof(_input)) len[lines - 1] = strlen(_input) - start[lines - 1];
-  int shown = min(lines, 3);
   int reply_h = _reply_to[0] ? 22 : 0;
-  int bar_h = 20 + shown * LINE_H + 1;
-  int bottom = (_osk ? H - OSK_H : H) - bar_h;
+  int bottom = (_osk ? H - OSK_H : H) - inputBarHeight(_input);
 
   // messages, newest at the bottom
   int content = 6;
@@ -623,29 +651,56 @@ void UITask::renderChat() {
     icon(W - 22, msg_bottom + reply_h / 2, IC_CLOSE, MUTED);
     zone(0, msg_bottom, W, reply_h, A_CANCEL_REPLY);
   }
+  renderInputBar(_input, inputLimit());
+}
+
+// grows with the text, up to 3 lines
+int UITask::inputBarHeight(const char* input) const {
+  uint8_t start[32], len[32];
+  return 21 + min(wrap(input, W - 86, start, len, 32), 3) * LINE_H;
+}
+
+// \param media  buttons for a photo and a voice message, as long as nothing is written
+void UITask::renderInputBar(const char* input, int limit, bool media) {
+  media = media && input[0] == 0;
+  uint8_t start[32], len[32];
+  int lines = wrap(input, W - 86, start, len, 32);
+  if (input[0] && input[strlen(input) - 1] == ' ' && len[lines - 1] < 255) len[lines - 1] = strlen(input) - start[lines - 1];
+  int shown = min(lines, 3);
+  int bar_h = inputBarHeight(input), bottom = (_osk ? H - OSK_H : H) - bar_h;
   _g->fillRect(0, bottom, W, bar_h, C_SURFACE);
-  _g->fillSmoothRoundRect(6, bottom + 5, W - 58, bar_h - 10, 10, _osk ? mix(C_RAISED, accent(), 60) : C_RAISED);
-  if (_input[0] == 0) {
+  _g->fillSmoothRoundRect(6, bottom + 5, W - (media ? 98 : 58), bar_h - 10, 10, _osk ? mix(C_RAISED, accent(), 60) : C_RAISED);
+  if (input[0] == 0) {
     text(16, bottom + bar_h / 2 + 1, "Message", MUTED, BODY);
   } else {
-    char line[UI_TEXT_LEN];
+    char line[256];
     for (int i = 0; i < shown; i++) {
       int l = lines - shown + i;
-      memcpy(line, _input + start[l], len[l]);
+      memcpy(line, input + start[l], len[l]);
       line[len[l]] = 0;
       text(16, bottom + 18 + i * LINE_H, line, C_WHITE, BODY);
     }
     _g->fillRect(17 + _g->textWidth(line), bottom + 11 + (shown - 1) * LINE_H, 2, 14, mix(accent(), C_WHITE, 90));
-    int left = inputLimit() - strlen(_input);
+    int left = limit - strlen(input);
     if (left < 30) {
       snprintf(line, sizeof(line), "%d", left);
       text(W - 58, bottom + 12, line, left < 10 ? C_RED : C_AMBER, SMALL, 0, textdatum_t::middle_right);
     }
   }
-  zone(0, bottom, W - 50, bar_h, A_FIELD);
-  uint16_t send = _input[0] ? accent() : C_RAISED;
+  zone(0, bottom, W - (media ? 90 : 50), bar_h, A_FIELD);
+  if (media) {
+    for (int i = 0; i < 2; i++) {
+      int x = W - 66 + i * 40, act = i ? B_MIC : B_CAMERA;
+      _g->fillSmoothCircle(x, bottom + bar_h / 2, 15, pressed(A_BITCHAT, act) ? mix(C_RAISED, C_WHITE, 80) : C_RAISED);
+      icon(x, bottom + bar_h / 2, i ? IC_MIC : IC_CAMERA, C_WHITE);
+      zone(x - 22 + i * 2, bottom - 4, 44, bar_h + 4, A_BITCHAT, act);
+    }
+    if (_osk) renderKeyboard(H - OSK_H);
+    return;
+  }
+  uint16_t send = input[0] ? accent() : C_RAISED;
   _g->fillSmoothCircle(W - 26, bottom + bar_h / 2, 15, pressed(A_SEND) ? mix(send, C_WHITE, 80) : send);
-  icon(W - 26, bottom + bar_h / 2, IC_SEND, _input[0] ? C_WHITE : MUTED);
+  icon(W - 26, bottom + bar_h / 2, IC_SEND, input[0] ? C_WHITE : MUTED);
   zone(W - 50, bottom, 50, bar_h, A_SEND);
   if (_osk) renderKeyboard(H - OSK_H);
 }
@@ -683,6 +738,7 @@ void UITask::renderKeyboard(int y) {
 
 void UITask::renderEdit() {
   const char *title = "Name", *hint = "How others see this node";
+  if (_edit == S_BC_NICK) { title = "Nickname"; hint = "Your name in bitchat. Everybody nearby can see it"; }
   if (_edit == S_REGION) { title = "Region"; hint = "Limits floods to one region. Empty = none"; }
   if (_edit == S_SSID) { title = "WiFi network"; hint = "2.4 GHz only"; }
   if (_edit == S_PASSWORD) { title = "WiFi password"; hint = "Type the new password"; }
@@ -887,13 +943,18 @@ void UITask::renderMessageMenu() {
   zone(0, y, W, h, A_NONE);
 
   ContactInfo c;
-  bool known = findPerson(_picked.from_name, c);
+  const bool bc = _screen == Screen::BC_CHAT;
+  const auto* peer = bc ? _bc.mesh->find(_bc.picked) : nullptr;
+  bool known = bc ? peer != nullptr : findPerson(_picked.from_name, c);
   Conv who;
   who.type = ADV_TYPE_CHAT;
   StrHelper::strncpy(who.name, _picked.from, sizeof(who.name));
   avatar(28, y + 28, 16, who);
   text(54, y + 21, _picked.from, C_WHITE, BODY, W - 66);
-  text(54, y + 38, known ? "In your contacts" : "No private messages until they advert", known ? C_GREEN : C_AMBER, SMALL, W - 62);
+  char state[64];
+  if (bc) bitchatState(state, sizeof(state), peer);
+  else strcpy(state, known ? "In your contacts" : "No private messages until they advert");
+  text(54, y + 38, state, known && (!bc || peer->near) ? C_GREEN : C_AMBER, SMALL, W - 62);
   for (int i = 0; i < lines; i++) {
     char line[UI_TEXT_LEN];
     memcpy(line, _picked.text + start[i], len[i]);
@@ -901,8 +962,8 @@ void UITask::renderMessageMenu() {
     text(18, y + 64 + i * LINE_H, line, TXT, BODY);
   }
   int by = H - 48, half = (W - 30) / 2;
-  button(10, by, known ? half : W - 20, 38, "Reply in channel", accent(), A_REPLY);
-  if (known) button(20 + half, by, half, 38, "Private message", C_PURPLE, A_DIRECT);
+  button(10, by, known ? half : W - 20, 38, bc ? "Reply" : "Reply in channel", accent(), bc ? A_BITCHAT : A_REPLY, B_REPLY);
+  if (known) button(20 + half, by, half, 38, "Private message", C_PURPLE, bc ? A_BITCHAT : A_DIRECT, B_DIRECT);
 }
 
 void UITask::renderConfirm() {
@@ -918,6 +979,10 @@ void UITask::renderConfirm() {
     yes = "Erase";
   } else if (_confirm == S_M_REBOOT || _confirm == S_M_OTA || _confirm == S_M_REPEAT) {
     manageConfirmText(q, sizeof(q), detail, yes);
+  } else if (_confirm == S_BC_ERASE) {
+    strcpy(q, "Erase bitchat?");
+    detail = "Others will not recognise you any more";
+    yes = "Erase";
   } else if (_confirm == S_U_START) {
     snprintf(q, sizeof(q), "Update %s?", updateNodeName(_up.target));
     detail = DfuPackage::matchBoard(_up.board, _up.target.name) == DfuPackage::DIFFERENT ? "Wrong board? Then it needs a USB cable to recover" : "Its old firmware is erased first";

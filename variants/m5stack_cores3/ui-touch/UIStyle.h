@@ -35,4 +35,4 @@ static const lgfx::IFont* const SMALL = &fonts::DejaVu9;
 static const lgfx::IFont* const BODY = &fonts::DejaVu12;
 static const lgfx::IFont* const TITLE = &fonts::DejaVu18;
 
-enum Icon { IC_CHAT, IC_PERSON, IC_NODE, IC_GEAR, IC_BACK, IC_SEND, IC_SEARCH, IC_MORE, IC_CLOSE, IC_CHECK, IC_PLUS, IC_APPS };
+enum Icon { IC_CHAT, IC_PERSON, IC_NODE, IC_GEAR, IC_BACK, IC_SEND, IC_SEARCH, IC_MORE, IC_CLOSE, IC_CHECK, IC_PLUS, IC_APPS, IC_CAMERA, IC_MIC, IC_PLAY, IC_STOP };

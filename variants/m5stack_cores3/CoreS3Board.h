@@ -15,7 +15,6 @@ public:
     cfg.serial_baudrate = 0;       // USB serial belongs to the companion protocol
     cfg.output_power = true;       // 5V to the M5-Bus: powers the LoRa module
     cfg.internal_imu = false;
-    cfg.internal_mic = false;
     M5.begin(cfg);
     M5.Power.setExtOutput(true);
   }

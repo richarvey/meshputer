@@ -11,7 +11,7 @@ extern MyMesh the_mesh;
 #define ROW          44
 #define MIN_BATTERY  20      // percent, to start an update
 
-enum { APP_MESHCORE, APP_UPDATER, NUM_APPS };
+enum { APP_MESHCORE, APP_BITCHAT, APP_UPDATER, NUM_APPS };
 
 // arguments of A_UPDATE. Files and nodes are counted from 0
 enum { U_FOLDER_UP = 200, U_RELOAD, U_NODE_MODE, U_FIND_NODE, U_START, U_AGAIN, U_CLOSE };
@@ -22,6 +22,8 @@ void UITask::openApp(int app) {
   _app = app;
   if (app == APP_MESHCORE) {
     setTab(Tab::CHATS);
+  } else if (app == APP_BITCHAT) {
+    go(Screen::BITCHAT);
   } else {
     go(Screen::UPDATE);
     if (_up.step == FirmwareUpdate::FILES) updateReadCard();   // otherwise go on where it was left
@@ -29,38 +31,44 @@ void UITask::openApp(int app) {
 }
 
 void UITask::renderApps() {
-  static const char* const names[NUM_APPS] = { "MeshCore", "Firmware Updater" };
-  static const char* const about[NUM_APPS] = { "Messages and nodes", "Update a repeater" };
-  const uint16_t colors[NUM_APPS] = { C_BLUE, C_ORANGE };
+  static const char* const names[NUM_APPS] = { "MeshCore", "bitchat", "Updater" };
+  static const char* const about[NUM_APPS] = { "Far, by LoRa", "Phones nearby", "For repeaters" };
+  const uint16_t colors[NUM_APPS] = { C_BLUE, rgb(30, 160, 80), C_ORANGE };
   clampScroll(0, 1);
-  const int cw = 144, ch = 176, y = HEADER_H + 16;
-  int unread = countUnread();
+  const int cw = 97, ch = 160, y = HEADER_H + 24;
   for (int i = 0; i < NUM_APPS; i++) {
-    int x = 11 + i * (cw + 10), cx = x + cw / 2;
+    int x = 8 + i * (cw + 7), cx = x + cw / 2;
     _g->fillSmoothRoundRect(x, y, cw, ch, 14, pressed(A_APP, i) ? C_RAISED : C_SURFACE);
     if (_app == i) _g->drawRoundRect(x, y, cw, ch, 14, mix(C_SURFACE, C_WHITE, 70));   // for the arrow keys
-    int iy = y + 64;
+    int iy = y + 56;
     _g->fillSmoothRoundRect(cx - 38, iy - 38, 77, 77, 18, colors[i]);
     if (i == APP_MESHCORE) {   // a small mesh, as on the start screen
       static const int8_t n[5][2] = { {0, -21}, {-23, -4}, {23, -4}, {-13, 20}, {13, 20} };
       static const uint8_t link[7][2] = { {0,1}, {0,2}, {1,3}, {2,4}, {3,4}, {0,3}, {0,4} };
       for (auto& l : link) _g->drawWideLine(cx + n[l[0]][0], iy + n[l[0]][1], cx + n[l[1]][0], iy + n[l[1]][1], 1.2f, mix(colors[i], C_WHITE, 140));
       for (int k = 0; k < 5; k++) _g->fillSmoothCircle(cx + n[k][0], iy + n[k][1], k ? 6 : 8, C_WHITE);
+    } else if (i == APP_BITCHAT) {   // a speech bubble with a prompt, it looks like a terminal
+      _g->fillSmoothRoundRect(cx - 25, iy - 23, 51, 37, 9, C_WHITE);
+      _g->fillTriangle(cx - 15, iy + 12, cx + 1, iy + 12, cx - 15, iy + 26, C_WHITE);
+      _g->drawWideLine(cx - 14, iy - 13, cx - 6, iy - 5, 1.6f, colors[i]);
+      _g->drawWideLine(cx - 6, iy - 5, cx - 14, iy + 3, 1.6f, colors[i]);
+      _g->fillRect(cx, iy + 2, 14, 4, colors[i]);
     } else {                   // an arrow into a chip
       _g->fillRect(cx - 4, iy - 26, 9, 22, C_WHITE);
       _g->fillTriangle(cx - 14, iy - 6, cx + 14, iy - 6, cx, iy + 9, C_WHITE);
       _g->fillSmoothRoundRect(cx - 24, iy + 14, 49, 13, 4, C_WHITE);
       for (int k = -1; k <= 1; k++) _g->fillSmoothCircle(cx + k * 13, iy + 20, 2, colors[i]);
     }
-    if (i == APP_MESHCORE && unread) {
+    int unread = i == APP_MESHCORE ? countUnread() : i == APP_BITCHAT ? bitchatUnread() : 0;
+    if (unread) {
       char s[8];
       snprintf(s, sizeof(s), unread > 99 ? "99+" : "%d", unread);
       int bw = 24 + 9 * (strlen(s) - 1);
-      _g->fillSmoothRoundRect(cx + 40 - bw / 2, iy - 48, bw, 24, 12, C_RED);
-      text(cx + 41, iy - 35, s, C_WHITE, BODY, 0, textdatum_t::middle_center);
+      _g->fillSmoothRoundRect(cx + 34 - bw / 2, iy - 48, bw, 24, 12, C_RED);
+      text(cx + 35, iy - 35, s, C_WHITE, BODY, 0, textdatum_t::middle_center);
     }
-    text(cx, y + 128, names[i], TXT, BODY, cw - 8, textdatum_t::middle_center);
-    text(cx, y + 149, about[i], MUTED, SMALL, cw - 8, textdatum_t::middle_center);
+    text(cx, y + 115, names[i], TXT, BODY, cw - 8, textdatum_t::middle_center);
+    text(cx, y + 136, about[i], MUTED, SMALL, cw - 8, textdatum_t::middle_center);
     zone(x, y, cw, ch, A_APP, i);
   }
   renderHeader("Apps", nullptr, false);
@@ -141,6 +149,7 @@ void UITask::updateLoop(uint32_t now) {
   bool working = _ble.working();
   bool look = _screen == Screen::UPDATE && (_up.step == FirmwareUpdate::NODES || _up.step == FirmwareUpdate::READY);
   if (look || working) {
+    if (_bc.bluetooth) return;   // bitchat is asked to let go of it
     if (!_up.bluetooth) {
       _up.bluetooth = true;
       if (_bt_enabled) disableBluetooth();

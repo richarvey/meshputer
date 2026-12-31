@@ -124,14 +124,15 @@ int BleUpdater::devices(Device* dest, int max) {
 }
 
 bool BleUpdater::start() {
-  if (_task) return true;
+  if (!BLEDevice::getInitialized()) return false;   // main.cpp does that, also when Bluetooth is switched off in the settings
   _self = this;
+  // each time: bitchat uses them too
+  BLEDevice::setCustomGapHandler([](esp_gap_ble_cb_event_t e, esp_ble_gap_cb_param_t* p) { gap(e, p); });
+  BLEDevice::setCustomGattcHandler([](esp_gattc_cb_event_t e, esp_gatt_if_t i, esp_ble_gattc_cb_param_t* p) { gattc(e, i, p); });
+  if (_task) return true;
   if (_events == nullptr) _events = xQueueCreate(24, sizeof(Event));
   if (_lock == nullptr) _lock = xSemaphoreCreateMutex();
   if (_events == nullptr || _lock == nullptr) return false;
-  if (!BLEDevice::getInitialized()) return false;   // main.cpp does that, also when Bluetooth is switched off in the settings
-  BLEDevice::setCustomGapHandler([](esp_gap_ble_cb_event_t e, esp_ble_gap_cb_param_t* p) { gap(e, p); });
-  BLEDevice::setCustomGattcHandler([](esp_gattc_cb_event_t e, esp_gatt_if_t i, esp_ble_gattc_cb_param_t* p) { gattc(e, i, p); });
   return xTaskCreatePinnedToCore([](void* u) { ((BleUpdater*)u)->run(); }, "updater", 6144, this, 2, &_task, 0) == pdPASS;
 }
 

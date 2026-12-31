@@ -4,6 +4,8 @@
 #include <WiFi.h>
 #include <esp_sntp.h>
 
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);   // 8 KB is little for the signatures of bitchat
+
 CoreS3Board board;
 
 KissModemRadio radio_driver(Serial1, PIN_MODEM_RX, PIN_MODEM_TX, PIN_MODEM_RESET);
