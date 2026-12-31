@@ -69,7 +69,7 @@ UITask::UITask(mesh::MainBoard* board)
       _scroll_pos(0), _selected_idx(0), _chat_is_channel(false),
       _chat_history_count(0), _chat_scroll(0), _notification_expiry(0), _has_notification(false),
       _chat_msg_scroll_index(0), _search_filter_length(0), _backspace_hold_start(0), _backspace_was_held(false),
-      _last_backspace_delete(0), _delete_processed(false),
+      _last_backspace_delete(0), _delete_processed(false), _show_delete_confirm(false), _delete_yes(false), _delete_is_channel(false),
       _settings_selected(false), _settings_category(SettingsCategory::MAIN_MENU), _settings_menu_idx(0), _settings_item_idx(0), _settings_scroll_pos(0), _public_info_scroll_pos(0), _radio_preset_scroll_pos(0), _radio_setup_scroll_pos(0),
       _editing_name(false), _editing_region(false), _editing_wifi_ssid(false), _editing_wifi_pwd(false),
       _bt_enabled(true), _wifi_dirty(false), _conn_scroll_pos(0), _show_qr_code(false), _edit_buffer_length(0),
@@ -231,6 +231,12 @@ void UITask::loop() {
                 if (status.left) status.word.push_back(',');
                 if (status.right) status.word.push_back('/');
             }
+            // Fn+Del goes back like Fn+Esc, except in the lists where it deletes
+            if (status.fn && status.del && (_show_delete_confirm || !isListScreen(_menu_state))) {
+                status.del = false;
+                status.word.assign(1, '`');
+                _delete_processed = true;   // if this leads to a list, the same key press does not delete there
+            }
             
             // If notification is active, any key dismisses it
             if (_has_notification) {
@@ -340,7 +346,7 @@ void UITask::loop() {
             case MenuScreen::CHANNELS:
             case MenuScreen::FAVOURITES:
             case MenuScreen::REPEATERS:
-                renderHomeList();
+                if (_show_delete_confirm) renderDeleteConfirm(); else renderHomeList();
                 break;
 
             case MenuScreen::PIN:
@@ -357,7 +363,7 @@ void UITask::loop() {
         }
         
         // Don't show bottom bar in Settings (it has its own)
-        if (_menu_state != MenuScreen::SETTINGS) {
+        if (_menu_state != MenuScreen::SETTINGS && !(_show_delete_confirm && isListScreen(_menu_state))) {
             renderBottomBar();
         }
         
@@ -524,38 +530,94 @@ void UITask::toggleFavourite() {
     reselectHomeEntry(_menu_state == MenuScreen::FAVOURITES ? NULL : &e);
 }
 
-// Fn+Del: delete the selected contact / channel
-void UITask::deleteSelectedEntry() {
+// Fn+Del in a list: ask before deleting the selected contact / channel
+void UITask::askDeleteSelectedEntry() {
     HomeEntry entries[MAX_HOME_ENTRIES];
     int count = buildHomeList(entries);
     if (_settings_selected || _selected_idx < 0 || _selected_idx >= count) return;
     HomeEntry e = entries[_selected_idx];
-    char notif_msg[64];
 
     if (e.is_channel) {
         ChannelDetails ch;
         if (!the_mesh.getChannel(e.idx, ch)) return;
-        snprintf(notif_msg, sizeof(notif_msg), "Deleted: %s", ch.name);
-        // Clear the channel by setting empty name
-        ChannelDetails empty_channel;
-        empty_channel.name[0] = '\0';
-        memset(&empty_channel.channel, 0, sizeof(empty_channel.channel));
-        the_mesh.setChannel(e.idx, empty_channel);
-        the_mesh.saveChannels();
-        _channel_has_unread[e.idx] = false;
-        if (isFavChannel(e.idx)) { _fav_channels &= ~(1UL << e.idx); saveSettings(); }
+        memcpy(_delete_key, ch.channel.secret, sizeof(_delete_key));
+        StrHelper::strncpy(_delete_name, ch.name, sizeof(_delete_name));
     } else {
         ContactInfo c;
         if (!getContactAt(e.idx, c)) return;
-        snprintf(notif_msg, sizeof(notif_msg), "Deleted: %s", c.name);
-        the_mesh.removeContact(c);
-        the_mesh.saveContacts();
+        memcpy(_delete_key, c.id.pub_key, sizeof(_delete_key));
+        StrHelper::strncpy(_delete_name, c.name, sizeof(_delete_name));
     }
-    strncpy(_notification_text, notif_msg, 127);
-    _notification_text[127] = '\0';
+    _delete_is_channel = e.is_channel;
+    _delete_yes = false;
+    _show_delete_confirm = true;
+}
+
+void UITask::deletePendingEntry() {
+    bool deleted = false;
+    if (_delete_is_channel) {
+        ChannelDetails ch;
+        for (int i = 0; i < MAX_GROUP_CHANNELS && !deleted; i++) {
+            if (!the_mesh.getChannel(i, ch) || ch.name[0] == 0 || memcmp(ch.channel.secret, _delete_key, sizeof(_delete_key)) != 0) continue;
+            // Clear the channel by setting empty name
+            ChannelDetails empty_channel;
+            memset((void*)&empty_channel, 0, sizeof(empty_channel));
+            the_mesh.setChannel(i, empty_channel);
+            the_mesh.saveChannels();
+            _channel_has_unread[i] = false;
+            if (isFavChannel(i)) { _fav_channels &= ~(1UL << i); saveSettings(); }
+            deleted = true;
+        }
+    } else {
+        ContactInfo* c = the_mesh.lookupContactByPubKey(_delete_key, PUB_KEY_SIZE);
+        if (c) {
+            the_mesh.removeContact(*c);
+            the_mesh.saveContacts();
+            deleted = true;
+        }
+    }
+    snprintf(_notification_text, sizeof(_notification_text), deleted ? "Deleted: %s" : "Already gone: %s", _delete_name);
     _notification_expiry = millis() + 1500;
     _has_notification = true;
     reselectHomeEntry(NULL);
+}
+
+void UITask::renderYesNoBar(bool yes) {
+    const int bar_y = 108;
+    _display->setColor(UIColor::primary_txt);
+    _display->drawRect(0, bar_y, 240, 27);
+    _display->fillRect(yes ? 0 : 120, bar_y, 120, 27);   // the selected half
+    _display->setTextSize(2);
+    _display->setColor(yes ? UIColor::window_bkg : UIColor::primary_txt);
+    _display->setCursor(40, bar_y + 7);
+    _display->print("Yes");
+    _display->setColor(yes ? UIColor::primary_txt : UIColor::window_bkg);
+    _display->setCursor(165, bar_y + 7);
+    _display->print("No");
+}
+
+void UITask::renderDeleteConfirm() {
+    _display->setColor(UIColor::window_bkg);
+    _display->fillRect(0, 0, 240, 135);
+    _display->setColor(UIColor::primary_txt);
+    _display->drawRect(0, 0, 240, 28);
+    _display->setTextSize(2);
+    const char* title = _delete_is_channel ? "Delete channel?" : "Delete contact?";
+    _display->setCursor((240 - _display->getTextWidth(title)) / 2, 7);
+    _display->print(title);
+
+    char name[32], line[20];
+    filterDisplayText(_delete_name, name, sizeof(name));
+    for (int i = 0; i < 2 && (int)strlen(name) > i * 18; i++) {   // 18 characters fit on a line
+        snprintf(line, sizeof(line), "%.18s", name + i * 18);
+        _display->setCursor((240 - _display->getTextWidth(line)) / 2, 40 + i * 20);
+        _display->print(line);
+    }
+    _display->setTextSize(1);
+    const char* hint = _delete_is_channel ? "You need its key or name to join again" : "Comes back with its next advert";
+    _display->setCursor((240 - _display->getTextWidth(hint)) / 2, 88);
+    _display->print(hint);
+    renderYesNoBar(_delete_yes);
 }
 
 // Header bar shared by all home screens: settings icon, title, battery level
@@ -2198,39 +2260,7 @@ void UITask::renderSettingsMenu() {
         _display->setCursor(15, 75);
         _display->print("Are you sure?");
         
-        // Bottom bar with Yes/No
-        int bar_y = 108;
-        _display->setColor(UIColor::primary_txt);
-        _display->drawRect(0, bar_y, 240, 27);
-        
-        _display->setTextSize(2);
-        
-        // Yes tab (left half: 0-120)
-        if (_settings_menu_idx == 0) {
-            _display->setColor(UIColor::primary_txt);
-            _display->fillRect(0, bar_y, 120, 27);
-            _display->setColor(UIColor::window_bkg);
-            _display->setCursor(40, bar_y + 7);
-            _display->print("Yes");
-        } else {
-            _display->setColor(UIColor::primary_txt);
-            _display->setCursor(40, bar_y + 7);
-            _display->print("Yes");
-        }
-        
-        // No tab (right half: 120-240)
-        if (_settings_menu_idx == 1) {
-            _display->setColor(UIColor::primary_txt);
-            _display->fillRect(120, bar_y, 120, 27);
-            _display->setColor(UIColor::window_bkg);
-            _display->setCursor(165, bar_y + 7);
-            _display->print("No");
-        } else {
-            _display->setColor(UIColor::primary_txt);
-            _display->setCursor(165, bar_y + 7);
-            _display->print("No");
-        }
-        
+        renderYesNoBar(_settings_menu_idx == 0);
         return;
     }
     
@@ -3034,11 +3064,28 @@ void UITask::handleKeyPress(Keyboard_Class::KeysState& status) {
     
     // In a list screen - check for delete / favourite / navigation first, then filter
     if (isListScreen(_menu_state)) {
+        if (_show_delete_confirm) {
+            bool toggle = false, cancel = status.opt;
+            for (auto key : status.word) {
+                if (key == ',' || key == '/') toggle = true;
+                if (key == '`') cancel = true;
+            }
+            if (cancel) {
+                _show_delete_confirm = false;
+            } else if (toggle) {
+                _delete_yes = !_delete_yes;
+            } else if (status.enter) {
+                _show_delete_confirm = false;
+                if (_delete_yes) deletePendingEntry();
+            }
+            return;
+        }
+
         // FN+DEL: delete contact/channel (once per key press, not continuously on hold)
         if (status.fn && status.del) {
             if (!_delete_processed) {
                 _delete_processed = true;
-                deleteSelectedEntry();
+                askDeleteSelectedEntry();
             }
             return;
         } else {

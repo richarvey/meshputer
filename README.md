@@ -97,8 +97,8 @@ The arrows are the orange legends on the `;` `.` `,` `/` keys. They work with or
 | ← → | Previous / next home screen |
 | Enter | Open / send / select |
 | Tab | Add or remove a favourite |
-| Fn + Del | Delete the selected contact or channel |
 | Fn + Esc, or Opt | Back |
+| Fn + Del | On the home screens: delete the selected contact or channel, after a question. Everywhere else: back |
 | Fn + ↑ / ↓ | Scroll messages while typing |
 | Backspace | Delete (hold to clear) |
 | G0 | Send an advert |
