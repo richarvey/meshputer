@@ -100,7 +100,7 @@ void UIRemote::loop(UITask& ui) {
         break;
       }
       case 'V':
-        Serial.printf("battery %d mV %d%%, power state %d, status %02x %02x, ", ui.getBattMilliVolts(), ui._batt, board.getPowerState(),
+        Serial.printf("battery %d mV %d%%, power state %d, status %02x %02x, ", ui.getBattMilliVolts(), ui._batt, ui._power,
           M5.Power.Axp2101.readRegister8(0x00), M5.Power.Axp2101.readRegister8(0x01));
         break;
       case 'P':

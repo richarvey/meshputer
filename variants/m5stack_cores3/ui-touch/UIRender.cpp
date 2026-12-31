@@ -808,7 +808,7 @@ void UITask::renderInfo() {
   line("Packets sent", C_ORANGE, "%u", (unsigned)radio_driver.getPacketsSent());
   line("Receive errors", TXT, "%u", (unsigned)radio_driver.getPacketsRecvErrors());
   line("Contacts", TXT, "%d of %d", the_mesh.getNumContacts(), MAX_CONTACTS);
-  if (_batt >= 0) line("Battery", _power ? C_GREEN : TXT, _power == CoreS3Board::CHARGING ? "%d%%, charging" : _power == CoreS3Board::CHARGED ? "%d%%, full" : _power ? "%d%%, plugged in" : "%d%%", _batt); else line("Battery", MUTED, "not fitted");
+  if (_batt >= 0) line("Battery", _power ? C_GREEN : TXT, _power == CoreS3Board::CHARGING ? "%d%%, charging" : _power == CoreS3Board::CHARGED ? "%d%%, full" : _power == CoreS3Board::ON_BASE_CHARGER ? "%d%%, on charger" : _power ? "%d%%, plugged in" : "%d%%", _batt); else line("Battery", MUTED, "not fitted");
   line("Running for", TXT, "%u:%02u:%02u", (unsigned)(up / 3600), (unsigned)(up / 60 % 60), (unsigned)(up % 60));
   line("Free memory", TXT, "%u KB + %u KB", (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getFreePsram() / 1024));
   int content = y + _scroll - HEADER_H + 6;

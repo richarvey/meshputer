@@ -198,7 +198,7 @@ Then open **Settings**, set your name and pick the radio preset your local mesh 
 - **Hold** an entry in a list for its menu: favourite, forget path, delete
 - **Search:** tap the magnifying glass, or just type on the keyboard
 - **Manage a repeater, room server or sensor:** log in with its password to see its status (battery, noise, traffic). As admin you can also list its neighbours, send an advert, set its clock, change its settings, change passwords, reboot it, or type any command in the console. Passwords are not kept on the CoreS3
-- **Battery:** a lightning bolt on the battery symbol shows that it is on USB power. **Settings → Information** tells whether it is still charging or full
+- **Battery:** a lightning bolt on the battery symbol shows that it is on USB power or on the base's magnetic charger. **Settings → Information** tells which, and on USB also whether it is still charging or full. The base does not report its charger, so it is recognised by the jump in battery voltage: the bolt takes a few seconds, and stays away if the CoreS3 was already on the charger when it was switched on, restarted or unplugged from USB
 - **Message light:** the LEDs on the base pulse blue when a private message arrives, until you touch the screen or a key. Turn it off under **Settings → Alerts**
 - **Clock:** set over the internet when WiFi is connected, and kept while the device is off as long as its clock has power
 
