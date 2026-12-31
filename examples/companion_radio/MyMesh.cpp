@@ -521,6 +521,7 @@ void MyMesh::onMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t 
 
 void MyMesh::onCommandDataRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sender_timestamp, const char *text) {
   markConnectionActive(from); // in case this is from a server, and we have a connection
+  if (_listener && _listener->onCommandReply(from, text)) return;   // answers a command of the on-device UI
   queueMessage(from, TXT_TYPE_CLI_DATA, pkt, sender_timestamp, NULL, 0, text);
 }
 
@@ -715,6 +716,7 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
     pending_login = 0;
 
     int i = 0;
+    bool ok = true, is_admin = false;
     if (memcmp(&data[4], "OK", 2) == 0) { // legacy Repeater login OK response
       out_frame[i++] = PUSH_CODE_LOGIN_SUCCESS;
       out_frame[i++] = 0; // legacy: is_admin = false
@@ -733,13 +735,16 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
       i += 4; // NEW: include server timestamp
       out_frame[i++] = data[7]; // NEW (v7): ACL permissions
       out_frame[i++] = data[12]; // FIRMWARE_VER_LEVEL
+      is_admin = data[6] == 1 || (data[7] & 3) == 3;
     } else {
       out_frame[i++] = PUSH_CODE_LOGIN_FAIL;
       out_frame[i++] = 0; // reserved
       memcpy(&out_frame[i], contact.id.pub_key, 6);
       i += 6; // pub_key_prefix
+      ok = false;
     }
     _serial->writeFrame(out_frame, i);
+    if (_listener) _listener->onLoginResult(contact, ok, is_admin);
   } else if (len > 4 && // check for status response
              pending_status &&
              memcmp(&pending_status, contact.id.pub_key, 4) == 0 // legacy matching scheme
@@ -748,6 +753,7 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
     pending_status = 0;
 
     int i = 0;
+    if (_listener) _listener->onStatusRecv(contact, &data[4], len - 4);
     out_frame[i++] = PUSH_CODE_STATUS_RESPONSE;
     out_frame[i++] = 0; // reserved
     memcpy(&out_frame[i], contact.id.pub_key, 6);
@@ -2106,6 +2112,25 @@ static bool save_filter(const ContactInfo& c) {
 
 void MyMesh::saveContacts() {
   _store->saveContacts(this, save_filter);
+}
+
+int MyMesh::loginTo(const ContactInfo& node, const char* password, uint32_t& est_timeout) {
+  int result = sendLogin(node, password, est_timeout);
+  if (result != MSG_SEND_FAILED) {
+    clearPendingReqs();
+    memcpy(&pending_login, node.id.pub_key, 4);   // match this in onContactResponse()
+  }
+  return result;
+}
+
+int MyMesh::requestStatus(const ContactInfo& node, uint32_t& est_timeout) {
+  uint32_t tag;
+  int result = sendRequest(node, REQ_TYPE_GET_STATUS, tag, est_timeout);
+  if (result != MSG_SEND_FAILED) {
+    clearPendingReqs();
+    memcpy(&pending_status, node.id.pub_key, 4);
+  }
+  return result;
 }
 
 bool MyMesh::sendSelfAdvert(bool flood) {

@@ -197,6 +197,8 @@ public:
   void saveContacts();
   void noteSentChannelMessage(const mesh::GroupChannel &channel, uint32_t timestamp, const char *text);
   bool sendSelfAdvert(bool flood);                // flood uses the default scope (region), if set
+  int loginTo(const ContactInfo& node, const char* password, uint32_t& est_timeout);   // see MeshEventListener for the answers
+  int requestStatus(const ContactInfo& node, uint32_t& est_timeout);
   void setDefaultScope(const char* region_name);  // hashtag region name ('#' optional), NULL or "" to clear
 
 private:

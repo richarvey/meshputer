@@ -7,38 +7,7 @@
 extern MyMesh the_mesh;
 extern volatile uint8_t wifi_disconnect_reason;   // main.cpp: last wifi_err_reason_t while not connected
 
-#define W            320
-#define H            240
-#define HEADER_H     32
-#define TABS_H       44
-#define ROW_H        46
-#define SETTING_H    42
-#define LINE_H       15
-#define OSK_KEY_H    29
-#define OSK_H        (4 * OSK_KEY_H)
-#define BUBBLE_W     232     // widest text in a message bubble
-
-#define BG           UIColor::window_bkg
-#define TXT          UIColor::primary_txt
-#define MUTED        UIColor::secondary_txt
-static const uint16_t C_SURFACE = rgb(24, 32, 50);
-static const uint16_t C_RAISED  = rgb(40, 51, 76);
-static const uint16_t C_LINE    = rgb(34, 44, 66);
-static const uint16_t C_WHITE   = 0xFFFF;
-static const uint16_t C_GREEN   = rgb(56, 200, 100);
-static const uint16_t C_AMBER   = rgb(255, 184, 48);
-static const uint16_t C_ORANGE  = rgb(255, 130, 30);
-static const uint16_t C_RED     = rgb(226, 60, 70);
-static const uint16_t C_BLUE    = rgb(40, 120, 255);
-static const uint16_t C_TEAL    = rgb(0, 168, 150);
-static const uint16_t C_PURPLE  = rgb(140, 90, 240);
-static const uint16_t C_PINK    = rgb(232, 70, 150);
-
-static const lgfx::IFont* const SMALL = &fonts::DejaVu9;
-static const lgfx::IFont* const BODY = &fonts::DejaVu12;
-static const lgfx::IFont* const TITLE = &fonts::DejaVu18;
-
-enum Icon { IC_CHAT, IC_PERSON, IC_NODE, IC_GEAR, IC_BACK, IC_SEND, IC_SEARCH, IC_MORE, IC_CLOSE, IC_CHECK, IC_PLUS };
+#include "UIStyle.h"
 
 // ------------------------------------------------ building blocks ------------------------------------------------
 
@@ -203,7 +172,7 @@ void UITask::scrollbar(int y, int h, int content) {
   if (content <= h) return;
   int len = max(h * h / content, 16);
   int pos = (h - len) * _scroll / max(_max_scroll, 1);
-  if (_screen == Screen::CHAT) pos = h - len - pos;
+  if (_screen == Screen::CHAT || _screen == Screen::CONSOLE) pos = h - len - pos;
   _g->fillRoundRect(W - 4, y + pos, 3, len, 1, _touch.drag || _fling != 0 ? accent() : C_RAISED);
 }
 
@@ -229,6 +198,8 @@ void UITask::render() {
     case Screen::PICK: renderPick(); break;
     case Screen::QR:   renderQR(); break;
     case Screen::INFO: renderInfo(); break;
+    case Screen::MANAGE:  renderManage(); break;
+    case Screen::CONSOLE: renderConsole(); break;
   }
 
   if (_modal == Modal::SHEET) renderSheet();
@@ -246,7 +217,15 @@ int UITask::renderStatus() {
     uint16_t c = _batt > 40 ? C_GREEN : _batt > 15 ? C_AMBER : C_RED;
     _g->drawRoundRect(x, y - 6, 22, 12, 3, C_WHITE);
     _g->fillRect(x + 22, y - 2, 2, 5, C_WHITE);
-    _g->fillRect(x + 2, y - 4, max(1, 18 * _batt / 100), 8, c);
+    _g->fillRect(x + 2, y - 4, max(1, 18 * _batt / 100), 8, _charging ? C_GREEN : c);
+    if (_charging) {   // lightning bolt with a dark edge
+      for (int i = 4; i >= 0; i--) {
+        int bx = x + 11 + (i == 1) - (i == 2), by = y + (i == 3) - (i == 4);
+        uint16_t bolt = i ? 0 : C_WHITE;
+        _g->fillTriangle(bx + 2, by - 8, bx - 5, by + 1, bx + 1, by + 1, bolt);
+        _g->fillTriangle(bx - 2, by + 8, bx + 5, by - 1, bx - 1, by - 1, bolt);
+      }
+    }
     x -= 8;
   }
   if (_prefs->wifi_enabled && _prefs->getWifiSSID()[0]) {
@@ -308,7 +287,7 @@ void UITask::renderHeader(const char* title, const char* subtitle, bool back) {
     zone(W - 40, 0, 40, HEADER_H + 4, A_MORE);
   } else if (_screen == Screen::EDIT) {
     right = W - 72;
-    button(W - 66, 4, 60, HEADER_H - 8, _edit == S_CH_JOIN ? "Next" : _edit == S_CH_CREATE ? "Create" : _edit == S_CH_HASHTAG || _edit == S_CH_KEY ? "Join" : "Save", mix(c, C_WHITE, 70), A_SAVE);
+    button(W - 66, 4, 60, HEADER_H - 8, _edit == S_M_PASSWORD ? "Log in" : _edit == S_CH_JOIN ? "Next" : _edit == S_CH_CREATE ? "Create" : _edit == S_CH_HASHTAG || _edit == S_CH_KEY ? "Join" : "Save", mix(c, C_WHITE, 70), A_SAVE);
   }
   if (subtitle) {
     text(x, 11, title, C_WHITE, BODY, right - x);
@@ -483,7 +462,7 @@ void UITask::renderSettings(int top, int bottom) {
 
   section("CONNECTIONS");
   snprintf(v, sizeof(v), "PIN %06u", (unsigned)_ble_pin);
-  row(S_BLUETOOTH, C_BLUE, "Bluetooth", _bt_enabled ? v : "", _bt_enabled);
+  row(S_BLUETOOTH, C_BLUE, "Bluetooth", v, _bt_enabled);
   if (!_prefs->wifi_enabled || !_prefs->getWifiSSID()[0]) v[0] = 0;
   else if (_wifi_dirty) strcpy(v, "restart needed");
   else if (WiFi.status() == WL_CONNECTED) StrHelper::strncpy(v, WiFi.localIP().toString().c_str(), sizeof(v));
@@ -687,7 +666,7 @@ void UITask::renderKeyboard(int y) {
   key(48, ky, 32, ",", ',', C_RAISED);
   key(80, ky, 144, "space", ' ', C_RAISED);
   key(224, ky, 32, ".", '.', C_RAISED);
-  key(258, ky, 62, _screen == Screen::CHAT ? "Send" : "Done", KB_ENTER, accent());
+  key(258, ky, 62, _screen == Screen::CHAT || _screen == Screen::CONSOLE ? "Send" : "Done", KB_ENTER, accent());
 }
 
 // ------------------------------------------------ other screens ------------------------------------------------
@@ -701,6 +680,7 @@ void UITask::renderEdit() {
   if (_edit == S_CH_JOIN) { title = "Join private channel"; hint = "Name of the channel, as you want to see it"; }
   if (_edit == S_CH_KEY) { title = "Channel key"; hint = "32 characters, 0-9 and a-f"; }
   if (_edit == S_CH_CREATE) { title = "New channel"; hint = "Private: only people you share it with can read it"; }
+  if (_edit == S_M_PASSWORD || _edit == S_M_VALUE) manageEditText(title, hint);
   renderHeader(title, nullptr, true);
   _g->fillSmoothRoundRect(10, 44, W - 20, 34, 8, C_SURFACE);
   _g->drawRoundRect(10, 44, W - 20, 34, 8, accent());
@@ -828,7 +808,7 @@ void UITask::renderInfo() {
   line("Packets sent", C_ORANGE, "%u", (unsigned)radio_driver.getPacketsSent());
   line("Receive errors", TXT, "%u", (unsigned)radio_driver.getPacketsRecvErrors());
   line("Contacts", TXT, "%d of %d", the_mesh.getNumContacts(), MAX_CONTACTS);
-  if (_batt >= 0) line("Battery", TXT, "%d%%", _batt); else line("Battery", MUTED, "not fitted");
+  if (_batt >= 0) line("Battery", _charging ? C_GREEN : TXT, _charging ? "%d%%, charging" : "%d%%", _batt); else line("Battery", MUTED, "not fitted");
   line("Running for", TXT, "%u:%02u:%02u", (unsigned)(up / 3600), (unsigned)(up / 60 % 60), (unsigned)(up % 60));
   line("Free memory", TXT, "%u KB + %u KB", (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getFreePsram() / 1024));
   int content = y + _scroll - HEADER_H + 6;
@@ -852,7 +832,8 @@ void UITask::renderSheet() {
   bool can_chat = _screen != Screen::CHAT && (_sheet.is_channel || _sheet.type == ADV_TYPE_CHAT || _sheet.type == ADV_TYPE_ROOM);
   bool has_path = live && live->out_path_len != OUT_PATH_UNKNOWN;
   bool second = has_path || _sheet.is_channel;
-  int rows = 1 + (can_chat || second);
+  bool manage = !_sheet.is_channel && _sheet.type != ADV_TYPE_CHAT;
+  int rows = 1 + (can_chat || second) + manage;
   int h = 74 + rows * 44, y = H - h;
   _g->fillSmoothRoundRect(0, y, W, h + 16, 14, C_SURFACE);
   zone(0, y, W, h, A_NONE);
@@ -871,6 +852,10 @@ void UITask::renderSheet() {
   text(62, y + 47, sub, MUTED, SMALL, W - 72);
 
   int by = y + 68, half = (W - 30) / 2;
+  if (manage) {
+    button(10, by, W - 20, 36, "Manage", accent(), A_SHEET, I_MANAGE);
+    by += 44;
+  }
   if (can_chat || second) {
     if (can_chat) button(10, by, second ? half : W - 20, 36, "Open chat", accent(), A_SHEET, I_OPEN);
     if (second) button(can_chat ? 20 + half : 10, by, can_chat ? half : W - 20, 36, _sheet.is_channel ? "Share" : "Forget path", C_RAISED, A_SHEET,
@@ -921,6 +906,8 @@ void UITask::renderConfirm() {
     strcpy(q, "Erase everything?");
     detail = "Your identity, contacts, channels and settings";
     yes = "Erase";
+  } else if (_confirm == S_M_REBOOT || _confirm == S_M_OTA || _confirm == S_M_REPEAT) {
+    manageConfirmText(q, sizeof(q), detail, yes);
   } else {
     snprintf(q, sizeof(q), "Delete %s?", _sheet.name);
     detail = _sheet.is_channel ? "You need its key to join again" : "It comes back with its next advert";

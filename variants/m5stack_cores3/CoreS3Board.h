@@ -26,6 +26,8 @@ public:
     return mv > 2500 ? mv : 0;
   }
 
+  bool isCharging() { return getBattMilliVolts() > 0 && M5.Power.Axp2101.isCharging(); }
+
   const char* getManufacturerName() const override { return "M5Stack CoreS3"; }
 };
 

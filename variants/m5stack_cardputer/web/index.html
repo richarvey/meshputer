@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MeshCore Cardputer</title>
+<title>Meshputer</title>
 <style>
 :root{--bg:#11151a;--panel:#1a2028;--panel2:#222a34;--line:#2e3846;--txt:#e6ebf1;--dim:#8f9bab;--acc:#ff8a1f;--ok:#4cc38a;--bad:#f0616d;--me:#2b4a6b}
 *{box-sizing:border-box}
@@ -87,8 +87,8 @@ pre.log{background:#0b0e12;border:1px solid var(--line);border-radius:6px;paddin
 </head>
 <body>
 <form id="login">
-  <h2>MeshCore Cardputer</h2>
-  <p class="note">Enter the PIN from the PIN screen on the Cardputer (press the right arrow from Channels).</p>
+  <h2>Meshputer</h2>
+  <p class="note">Enter the PIN shown on the device. Cardputer: the PIN screen (press the right arrow from Channels). CoreS3: Settings, next to Bluetooth.</p>
   <label for="pin">Device PIN</label>
   <input id="pin" inputmode="numeric" autocomplete="off" maxlength="10" required>
   <button class="pri" type="submit">Connect</button>
@@ -627,7 +627,7 @@ document.addEventListener('click', async e => {
     case 'gpsref': loadGps(); break;
     case 'advert0': run(cmd([CMD.ADVERT, 0]), 'Advert sent'); break;
     case 'advert1': run(cmd([CMD.ADVERT, 1]), 'Flood advert sent'); break;
-    case 'reboot': if (confirm('Reboot the Cardputer?')) { ws.send(Uint8Array.from([CMD.REBOOT, ...enc.encode('reboot')])); toast('Rebooting…'); } break;
+    case 'reboot': if (confirm('Reboot the device?')) { ws.send(Uint8Array.from([CMD.REBOOT, ...enc.encode('reboot')])); toast('Rebooting…'); } break;
     case 'clearhist': if (confirm('Clear all message history in this browser?')) { S.store = {convs: {}, read: {}, shut: S.store.shut}; saveStore(); toast('History cleared'); } break;
   }
 });

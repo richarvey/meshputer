@@ -49,24 +49,48 @@ struct ListEntry {
   int16_t msg;             // index of the last message, -1 = none
 };
 
-enum class Screen : uint8_t { HOME, CHAT, EDIT, PICK, QR, INFO };
+// a repeater, room server or sensor being managed, see UIManage.cpp
+struct ManagedNode {
+  Conv node;
+  bool in, admin;            // logged in / as admin
+  enum : uint8_t { IDLE, LOGIN, STATUS, COMMAND } waiting;
+  uint32_t until, shown;     // when to give up, seconds left as last drawn
+  uint8_t tag;               // of the last command: sent along and repeated in the reply
+  bool tag_open;             // not answered yet
+  int8_t item;               // setting the last command was about, or -1
+  bool setting;              // ... and it was to change it
+  bool has_status;
+  uint32_t status_at;        // our clock
+  uint16_t batt_mv;
+  int16_t noise, rssi, snr4;
+  uint32_t recv, sent, air_secs, up_secs;
+  char values[12][32];       // of the settings, "" = not asked yet
+  char new_value[64];
+  char note[64];             // what went wrong last
+};
+
+struct LogLine { char text[UI_TEXT_LEN]; bool ours; };
+#define UI_MAX_LOG   60
+
+enum class Screen : uint8_t { HOME, CHAT, EDIT, PICK, QR, INFO, MANAGE, CONSOLE };
 enum class Tab : uint8_t { CHATS, CONTACTS, NODES, SETTINGS };
 enum class Modal : uint8_t { NONE, SHEET, CONFIRM, MESSAGE };
 
 // what a tap on a zone does
 enum Act : uint8_t {
   A_NONE, A_TAB, A_ROW, A_BACK, A_SEND, A_FIELD, A_KEY, A_SETTING, A_PICK, A_SLIDER, A_SHEET, A_MORE, A_SEARCH,
-  A_SAVE, A_DISMISS, A_CONFIRM, A_TOAST, A_MESSAGE, A_REPLY, A_DIRECT, A_CANCEL_REPLY, A_ADD_CHANNEL
+  A_SAVE, A_DISMISS, A_CONFIRM, A_TOAST, A_MESSAGE, A_REPLY, A_DIRECT, A_CANCEL_REPLY, A_ADD_CHANNEL, A_MANAGE
 };
 
 enum Setting : uint8_t {
   S_ADVERT, S_ADVERT_FLOOD, S_QR, S_NAME, S_PRESET, S_TX_POWER, S_REGION, S_BLUETOOTH, S_WIFI, S_SSID, S_PASSWORD,
   S_RESTART, S_BRIGHTNESS, S_ACCENT, S_TIMEOUT, S_TIMEZONE, S_SND_DM, S_SND_CHANNEL, S_SND_MENTION, S_VOLUME, S_LEDS, S_INFO,
   S_CHANNEL, S_CH_HASHTAG, S_CH_JOIN, S_CH_KEY, S_CH_CREATE,   // steps of adding a channel, not in the settings list
+  S_M_PASSWORD, S_M_VALUE, S_M_REBOOT, S_M_OTA, S_M_REPEAT,    // managing another node
   S_FACTORY_RESET
 };
 
-enum SheetItem : uint8_t { I_OPEN, I_FAVOURITE, I_RESET_PATH, I_DELETE, I_SHARE };
+enum SheetItem : uint8_t { I_OPEN, I_FAVOURITE, I_RESET_PATH, I_DELETE, I_SHARE, I_MANAGE };
 
 struct Zone { int16_t x, y, w, h; uint8_t act; int16_t arg; };
 
@@ -115,11 +139,17 @@ class UITask : public AbstractUITask {
   int _num_list = 0;
   bool _list_dirty = true;
   uint32_t _fav_channels = 0;
+  ManagedNode _mg = {};
+  int _manage_scroll = 0;
+  LogLine* _log = nullptr;
+  int _num_log = 0;
+  char _command[120] = {0};                                  // being typed in the console
 
   // status
   struct { char title[32]; char text[UI_TEXT_LEN]; uint16_t color; uint32_t until; bool has_conv; Conv conv; } _toast = {};
   uint32_t _last_recv = 0, _last_sent = 0, _rx_flash = 0, _tx_flash = 0;
   int _batt = -1;
+  bool _charging = false;
   uint32_t _next_status = 0;
 
   // settings
@@ -154,6 +184,25 @@ class UITask : public AbstractUITask {
   void saveEdit();
   void saveChannelEdit();
   bool addChannel(const char* name, const uint8_t* secret);   // 128-bit secret
+  // ---- UIManage.cpp
+  void openManage(const Conv& c);
+  void manageLoop(uint32_t now);
+  void manageTap(int id);
+  void manageLogin(const char* password);
+  void manageStatus();
+  bool manageSend(const char* command, int item = -1, bool setting = false);
+  void manageSaveValue();
+  void manageConfirmed();
+  ContactInfo* managedContact();
+  bool manageBusy();
+  void manageWait(uint8_t what, int result, uint32_t est_timeout);
+  void log(const char* text, bool ours);
+  void manageEditText(const char*& title, const char*& hint) const;
+  size_t manageEditSize() const;
+  void manageConfirmText(char* q, size_t size, const char*& detail, const char*& yes) const;
+  void renderManage();
+  void renderConsole();
+
   void typeKey(char* buf, size_t size, uint8_t key);
   size_t inputLimit() const;
   void sendMessage();
@@ -230,6 +279,9 @@ public:
   void onQueueSizeChanged(int msgcount) override { }
   void onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) override;
   void onACKRecv(uint32_t ack_crc) override;
+  void onLoginResult(const ContactInfo& contact, bool ok, bool is_admin) override;
+  void onStatusRecv(const ContactInfo& contact, const uint8_t* data, uint8_t len) override;
+  bool onCommandReply(const ContactInfo& contact, const char* text) override;
 };
 
 // choices offered by the pickers
