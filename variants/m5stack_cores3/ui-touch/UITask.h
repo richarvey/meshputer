@@ -1,0 +1,242 @@
+#pragma once
+
+#include <helpers/ui/AbstractUITask.h>
+#include <helpers/BaseChatMesh.h>
+#include "../CoreS3Display.h"
+#include "../CoreS3Keyboard.h"
+#include "../CoreS3Leds.h"
+
+/**
+ *  Touch and colour UI for the M5Stack CoreS3 (320x240), also usable from the Faces keyboard.
+ *
+ *  Drawing is immediate mode: render() (UIRender.cpp) paints the whole frame and registers a Zone for everything
+ *  that can be tapped, touch handling (UITask.cpp) looks up the zone under the finger.
+ */
+
+#define UI_MAX_MESSAGES   200
+#define UI_TEXT_LEN       (MAX_TEXT_LEN + 1)
+
+// a contact or a channel that messages belong to
+struct Conv {
+  bool is_channel = false;
+  uint8_t type = 0;        // ADV_TYPE_*, contacts only
+  uint8_t key[6] = {0};    // start of the public key / channel secret
+  char name[32] = {0};     // plain ASCII
+  bool operator==(const Conv& o) const { return is_channel == o.is_channel && memcmp(key, o.key, sizeof(key)) == 0; }
+};
+
+struct ChatMessage {
+  Conv conv;
+  char from[32];           // sender, incoming channel messages only. Plain ASCII, for display
+  char from_name[32];      // the same as sent, for replies and to find the contact
+  char text[UI_TEXT_LEN];
+  uint32_t time;           // our clock
+  uint32_t ack;            // expected ACK of an outgoing direct message
+  int16_t height;          // layout cache, 0 = not measured yet
+  int8_t snr4;
+  uint8_t hops;            // 0xFF = direct route
+  bool outgoing, failed, delivered, unread;
+};
+
+struct ListEntry {
+  Conv conv;
+  int16_t channel_idx;
+  bool fav;
+  uint8_t unread;
+  uint8_t hops;            // 0xFF = no known path
+  uint32_t last_msg;       // time of the last message, 0 = none
+  uint32_t heard;
+  int16_t msg;             // index of the last message, -1 = none
+};
+
+enum class Screen : uint8_t { HOME, CHAT, EDIT, PICK, QR, INFO };
+enum class Tab : uint8_t { CHATS, CONTACTS, NODES, SETTINGS };
+enum class Modal : uint8_t { NONE, SHEET, CONFIRM, MESSAGE };
+
+// what a tap on a zone does
+enum Act : uint8_t {
+  A_NONE, A_TAB, A_ROW, A_BACK, A_SEND, A_FIELD, A_KEY, A_SETTING, A_PICK, A_SLIDER, A_SHEET, A_MORE, A_SEARCH,
+  A_SAVE, A_DISMISS, A_CONFIRM, A_TOAST, A_MESSAGE, A_REPLY, A_DIRECT, A_CANCEL_REPLY, A_ADD_CHANNEL
+};
+
+enum Setting : uint8_t {
+  S_ADVERT, S_ADVERT_FLOOD, S_QR, S_NAME, S_PRESET, S_TX_POWER, S_REGION, S_BLUETOOTH, S_WIFI, S_SSID, S_PASSWORD,
+  S_RESTART, S_BRIGHTNESS, S_ACCENT, S_TIMEOUT, S_TIMEZONE, S_SND_DM, S_SND_CHANNEL, S_SND_MENTION, S_VOLUME, S_LEDS, S_INFO,
+  S_CHANNEL, S_CH_HASHTAG, S_CH_JOIN, S_CH_KEY, S_CH_CREATE,   // steps of adding a channel, not in the settings list
+  S_FACTORY_RESET
+};
+
+enum SheetItem : uint8_t { I_OPEN, I_FAVOURITE, I_RESET_PATH, I_DELETE, I_SHARE };
+
+struct Zone { int16_t x, y, w, h; uint8_t act; int16_t arg; };
+
+class UITask : public AbstractUITask {
+  CoreS3Display* _display = nullptr;
+  M5Canvas* _g = nullptr;
+  NodePrefs* _prefs = nullptr;
+  CoreS3Keyboard _keyboard;
+  CoreS3Leds _leds;
+  uint32_t _ble_pin = 0;
+  const char* _version = "";
+  const char* _build_date = "";
+
+  // navigation
+  Screen _screen = Screen::HOME;
+  Tab _tab = Tab::CHATS;
+  Modal _modal = Modal::NONE;
+  uint8_t _edit = 0, _pick = 0, _confirm = 0;   // Setting being edited / picked, action to confirm
+  int _scroll = 0, _max_scroll = 0;             // pixels. In a chat: distance from the newest message
+  int _home_scroll = 0;                         // of the tab a screen was opened from
+  int _sel = -1;                                // row selected with the arrow keys
+  float _fling = 0;                             // pixels per ms
+  uint32_t _fling_at = 0;
+
+  // touch
+  Zone _zones[80];
+  int _num_zones = 0;
+  struct { bool down, ignore, drag, vertical, held; int x0, y0, x, y; uint32_t t0, moved; float speed; Zone zone; } _touch = {};
+
+  // text entry
+  bool _osk = false, _osk_shift = false, _osk_sym = false;   // on-screen keyboard
+  char _input[UI_TEXT_LEN] = {0};                            // message being written
+  char _reply_to[32] = {0};                                  // sender being replied to, "" = none
+  char _edit_text[64] = {0};
+  char _channel_name[32] = {0};                              // of a channel being joined, while its key is asked
+  char _filter[24] = {0};
+
+  // data
+  Conv _chat;                // open conversation
+  Conv _sheet;               // conversation the action sheet is about
+  bool _qr_channel = false;  // the QR screen shows the channel in _sheet, not this node
+  ChatMessage _picked;       // message the message menu is about (a copy, the list moves on)
+  ChatMessage* _msgs = nullptr;
+  int _num_msgs = 0;
+  ListEntry* _list = nullptr;
+  int _num_list = 0;
+  bool _list_dirty = true;
+  uint32_t _fav_channels = 0;
+
+  // status
+  struct { char title[32]; char text[UI_TEXT_LEN]; uint16_t color; uint32_t until; bool has_conv; Conv conv; } _toast = {};
+  uint32_t _last_recv = 0, _last_sent = 0, _rx_flash = 0, _tx_flash = 0;
+  int _batt = -1;
+  uint32_t _next_status = 0;
+
+  // settings
+  uint8_t _brightness = 160, _accent = 0, _volume = 5;
+  bool _bt_enabled = true, _wifi_dirty = false;
+  bool _snd_dm = false, _snd_channel = false, _snd_mention = false, _led_dm = true;
+
+  bool _dirty = true;
+  uint32_t _next_frame = 0, _last_active = 0;
+  uint8_t _char_w[95];       // widths of the message font
+
+  // ---- UITask.cpp
+  void loadSettings();
+  void saveSettings();
+  void go(Screen s);
+  void setTab(Tab t);
+  void back();
+  void openChat(const Conv& c);
+  void openSheet(const Conv& c);
+  bool wake();                                 // true if the screen was off
+  void handleTouch(bool down, int x, int y);
+  void handleKey(uint8_t key);
+  void onTap(const Zone& z);
+  void onHold(const Zone& z);
+  void onSwipe(int dx);
+  void scrollBy(int dy);
+  void setSlider(const Zone& z, int x);
+  void onSetting(int id);
+  void onPick(int idx);
+  void onSheet(int item);
+  void onConfirm();
+  void saveEdit();
+  void saveChannelEdit();
+  bool addChannel(const char* name, const uint8_t* secret);   // 128-bit secret
+  void typeKey(char* buf, size_t size, uint8_t key);
+  size_t inputLimit() const;
+  void sendMessage();
+  int buildOutgoing(char* dest, size_t size) const;
+  ChatMessage& addMessage(const Conv& c, const char* from, const char* text, bool outgoing);
+  void markRead(const Conv& c);
+  void incoming(const Conv& c, const char* from, const char* text, mesh::Packet* pkt);
+  void buildList();
+  int countUnread() const;
+  void toast(uint16_t color, const char* title, const char* text, const Conv* conv = nullptr);
+  void beep(int kind);
+  bool mentionsMe(const char* text) const;
+  bool isFavourite(const Conv& c);
+  uint32_t localTime(uint32_t t) const;
+  void timeText(char* dest, size_t size, uint32_t t) const;
+  void agoText(char* dest, size_t size, uint32_t t) const;
+  static bool contactAt(int idx, ContactInfo& c);
+  static int channelIdx(const Conv& c);
+  static bool findPerson(const char* name, ContactInfo& found);
+  static Conv convOf(const ContactInfo& c);
+  static Conv convOf(const ChannelDetails& c);
+  static void plainText(char* dest, size_t size, const char* src);
+
+  // ---- UIRender.cpp
+  void render();
+  void zone(int x, int y, int w, int h, Act act, int arg = 0);
+  bool pressed(Act act, int arg = 0) const;
+  uint16_t accent() const;
+  static uint16_t nameColor(const char* name);
+  static uint16_t mix(uint16_t a, uint16_t b, uint8_t part);   // part/255 of b
+  void text(int x, int y, const char* s, uint16_t color, const lgfx::IFont* font, int max_w = 0, textdatum_t datum = textdatum_t::middle_left);
+  int wrap(const char* s, int max_w, uint8_t* start, uint8_t* len, int max_lines) const;
+  void avatar(int cx, int cy, int r, const Conv& c);
+  void icon(int cx, int cy, int which, uint16_t color);
+  void star(int cx, int cy, int r, uint16_t color);
+  void toggle(int x, int cy, bool on);
+  void button(int x, int y, int w, int h, const char* label, uint16_t color, Act act, int arg = 0);
+  void clampScroll(int content, int visible);
+  void scrollbar(int y, int h, int content);
+  void renderHeader(const char* title, const char* subtitle, bool back);
+  int renderStatus();
+  void renderTabs();
+  void renderList(int top, int bottom);
+  void renderSettings(int top, int bottom);
+  void renderChat();
+  int messageHeight(ChatMessage& m);
+  void renderMessage(ChatMessage& m, int y);
+  void renderEdit();
+  void renderPick();
+  void renderQR();
+  void renderInfo();
+  void renderKeyboard(int y);
+  void renderSheet();
+  void renderConfirm();
+  void renderMessageMenu();
+  void renderToast();
+
+#ifdef UI_REMOTE
+  friend class UIRemote;
+#endif
+
+public:
+  UITask(mesh::MainBoard* board) : AbstractUITask(board) { }
+
+  void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* prefs, MultiSerialInterface* serial,
+             BaseChatMesh* mesh, uint32_t ble_pin, const char* ver, const char* build_date);
+
+  void loop() override;
+  void notify(UIEventType t = UIEventType::none) override { _list_dirty = _dirty = true; }
+
+  // MeshEventListener
+  void onMessageRecv(mesh::Packet* pkt, const ContactInfo& from, uint8_t txt_type, uint32_t sender_timestamp, const char* text) override;
+  void onChannelMessageRecv(mesh::Packet* pkt, ChannelDetails& channel, const char* text) override;
+  void onQueueSizeChanged(int msgcount) override { }
+  void onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) override;
+  void onACKRecv(uint32_t ack_crc) override;
+};
+
+// choices offered by the pickers
+struct AccentColor { const char* name; uint16_t color; };
+extern const AccentColor ACCENTS[];
+extern const int NUM_ACCENTS;
+extern const uint16_t TIMEOUTS[];      // seconds, 0 = never
+extern const int NUM_TIMEOUTS;
+#define TZ_FIRST   (-12)
+#define NUM_TZ     27

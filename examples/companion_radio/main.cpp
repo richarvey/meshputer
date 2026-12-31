@@ -160,7 +160,9 @@ void setup() {
   if (display.begin()) {
     disp = &display;
     disp->startFrame();
-  #ifdef M5STACK_CARDPUTER
+  #if defined(M5STACK_CORES3)
+    display.drawSplash();
+  #elif defined(M5STACK_CARDPUTER)
     // Cardputer splash screen
     disp->setColor(UIColor::primary_txt);
     disp->setTextSize(4);
