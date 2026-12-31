@@ -1,6 +1,6 @@
 name: Build firmware
 
-# Builds the Cardputer-Adv firmware on every push and pull request.
+# Builds the Cardputer-Adv and CoreS3 firmware on every push and pull request.
 # Pushing a tag like v1.19.0 also publishes a GitHub release with the firmware files.
 
 on:
@@ -13,12 +13,22 @@ on:
 permissions:
   contents: read
 
-env:
-  PIO_ENV: M5stack_cardputer_cap_lora1262_companion
-
 jobs:
   build:
+    name: build (${{ matrix.device }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: cardputer
+            pio_env: M5stack_cardputer_cap_lora1262_companion
+            file: meshputer
+          - device: cores3
+            pio_env: M5stack_cores3_m148_companion
+            file: meshputer-cores3
+    env:
+      PIO_ENV: ${{ matrix.pio_env }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,8 +42,10 @@ jobs:
           path: |
             ~/.platformio
             ~/.cache/pip
-          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'variants/**/platformio.ini') }}
-          restore-keys: pio-${{ runner.os }}-
+          key: pio-${{ runner.os }}-${{ matrix.device }}-${{ hashFiles('platformio.ini', 'variants/**/platformio.ini') }}
+          restore-keys: |
+            pio-${{ runner.os }}-${{ matrix.device }}-
+            pio-${{ runner.os }}-
 
       - name: Install PlatformIO
         run: pip install --upgrade platformio
@@ -56,18 +68,17 @@ jobs:
       - name: Collect firmware files
         env:
           VERSION: ${{ steps.ver.outputs.version }}
+          FILE: ${{ matrix.file }}
         run: |
           mkdir -p dist
-          cp ".pio/build/$PIO_ENV/firmware.bin" "dist/meshputer-$VERSION.bin"
-          cp ".pio/build/$PIO_ENV/firmware-merged.bin" "dist/meshputer-$VERSION-merged.bin"
-          cd dist
-          sha256sum *.bin > SHA256SUMS.txt
-          ls -l
-          cat SHA256SUMS.txt
+          cp ".pio/build/$PIO_ENV/firmware.bin" "dist/$FILE-$VERSION.bin"
+          cp ".pio/build/$PIO_ENV/firmware-merged.bin" "dist/$FILE-$VERSION-merged.bin"
+          ls -l dist
+          sha256sum dist/*.bin
 
       - uses: actions/upload-artifact@v4
         with:
-          name: meshputer-${{ steps.ver.outputs.version }}
+          name: ${{ matrix.file }}-${{ steps.ver.outputs.version }}
           path: dist/
           if-no-files-found: error
 
@@ -88,22 +99,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          (cd dist && sha256sum *.bin > SHA256SUMS.txt && cat SHA256SUMS.txt)
           cat > notes.md <<EOF
-          Firmware for the M5Stack Cardputer-Adv with the Cap LoRa-1262.
+          Firmware for the M5Stack Cardputer-Adv with the Cap LoRa-1262, and for the M5Stack CoreS3 with the Module LoRaWAN-EU868 (M148). The files are not interchangeable.
 
-          | File | Use it for | Flash address |
-          |------|------------|---------------|
-          | \`meshputer-$TAG-merged.bin\` | First install | \`0x0\` |
-          | \`meshputer-$TAG.bin\` | Updating an existing install | \`0x10000\` |
+          | Device | First install, at \`0x0\` | Update, at \`0x10000\` |
+          |--------|--------------------------|------------------------|
+          | Cardputer-Adv | \`meshputer-$TAG-merged.bin\` | \`meshputer-$TAG.bin\` |
+          | CoreS3 | \`meshputer-cores3-$TAG-merged.bin\` | \`meshputer-cores3-$TAG.bin\` |
 
           \`\`\`bash
-          # first install
+          # first install (Cardputer-Adv shown)
           esptool.py --chip esp32s3 write_flash 0x0 meshputer-$TAG-merged.bin
           # update
           esptool.py --chip esp32s3 write_flash 0x10000 meshputer-$TAG.bin
           \`\`\`
 
-          See the README for details.
+          The CoreS3's LoRa module needs its own firmware first, see the README.
           EOF
           gh release create "$TAG" dist/*.bin dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --title "Meshputer $TAG" --notes-file notes.md --generate-notes
