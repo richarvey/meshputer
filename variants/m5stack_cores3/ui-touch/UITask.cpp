@@ -33,9 +33,10 @@ void UITask::begin(DisplayDriver* disp, SensorManager* sensors, NodePrefs* prefs
   _build_date = build_date;
   _msgs = (ChatMessage*)ps_calloc(UI_MAX_MESSAGES, sizeof(ChatMessage));
   _list = (ListEntry*)ps_calloc(MAX_CONTACTS + MAX_GROUP_CHANNELS, sizeof(ListEntry));
+  _log = (LogLine*)ps_calloc(UI_MAX_LOG, sizeof(LogLine));
   loadSettings();
   if (!_bt_enabled) disableBluetooth();
-  if (disp == nullptr || _msgs == nullptr || _list == nullptr) return;   // carry on without a UI
+  if (disp == nullptr || _msgs == nullptr || _list == nullptr || _log == nullptr) return;   // carry on without a UI
 
   _display = &display;
   _g = &display.canvas();
@@ -132,10 +133,19 @@ void UITask::loop() {
 
   if (_toast.until && now > _toast.until) { _toast.until = 0; _dirty = true; }
 
+  manageLoop(now);
+
+  if ((int32_t)(now - _next_power) >= 0) {   // often: plugging in should show at once
+    _next_power = now + 1000;
+    uint8_t power = board.getPowerState();
+    if (power != _power) { _power = power; _next_status = now; }
+  }
+
   if ((int32_t)(now - _next_status) >= 0) {   // clock, battery, connection state, "heard ... ago"
     _next_status = now + (_screen == Screen::INFO ? 1000 : 5000);
     int mv = getBattMilliVolts();
     _batt = mv == 0 ? -1 : constrain((mv - 3300) * 100 / (4150 - 3300), 0, 100);
+    if (_batt >= 0 && _power == CoreS3Board::CHARGED) _batt = 100;   // it settles a little below the charging voltage
     _list_dirty = _dirty = true;
   }
 
@@ -155,7 +165,8 @@ void UITask::loop() {
 
 void UITask::go(Screen s) {
   if (_screen == Screen::HOME && s != Screen::HOME) _home_scroll = _scroll;
-  _scroll = s == Screen::HOME ? _home_scroll : 0;
+  if (_screen == Screen::MANAGE) _manage_scroll = _scroll;
+  _scroll = s == Screen::HOME ? _home_scroll : s == Screen::MANAGE ? _manage_scroll : 0;
   _screen = s;
   _modal = Modal::NONE;
   _osk = _osk_shift = _osk_sym = false;
@@ -177,6 +188,7 @@ void UITask::back() {
   if (_modal != Modal::NONE) _modal = Modal::NONE;
   else if (_osk) _osk = false;
   else if (_screen == Screen::CHAT && _reply_to[0] && !_input[0]) _reply_to[0] = 0;
+  else if (_screen == Screen::CONSOLE || (_screen == Screen::EDIT && (_edit == S_M_PASSWORD || _edit == S_M_VALUE))) go(Screen::MANAGE);
   else if (_screen != Screen::HOME) go(Screen::HOME);
   else if (_filter[0]) { _filter[0] = 0; _list_dirty = true; }
   else if (_tab != Tab::CHATS) setTab(Tab::CHATS);
@@ -230,7 +242,7 @@ void UITask::handleTouch(bool down, int x, int y) {
       if (x != t.x) setSlider(t.zone, x);
     } else if (t.drag && t.vertical && _modal == Modal::NONE) {
       if (y != t.y) {
-        int step = _screen == Screen::CHAT ? y - t.y : t.y - y;
+        int step = _screen == Screen::CHAT || _screen == Screen::CONSOLE ? y - t.y : t.y - y;
         scrollBy(step);
         t.speed = 0.5f * t.speed + 0.5f * step / max<uint32_t>(now - t.moved, 1);
         t.moved = now;
@@ -304,7 +316,7 @@ void UITask::onTap(const Zone& z) {
   switch (z.act) {
     case A_TAB:     setTab((Tab)z.arg); break;
     case A_BACK:    _osk = false; back(); break;
-    case A_SEND:    sendMessage(); break;
+    case A_SEND:    if (_screen == Screen::CONSOLE) handleKey(KB_ENTER); else sendMessage(); break;
     case A_FIELD:   _osk = !_osk; break;
     case A_SEARCH:  if (_osk || _filter[0]) { _osk = false; _filter[0] = 0; _list_dirty = true; } else _osk = true; break;
     case A_MORE:    openSheet(_chat); break;
@@ -326,6 +338,7 @@ void UITask::onTap(const Zone& z) {
       break;
     }
     case A_SETTING: onSetting(z.arg); break;
+    case A_MANAGE:  manageTap(z.arg); break;
     case A_PICK:    onPick(z.arg); break;
     case A_SHEET:   onSheet(z.arg); break;
     case A_SAVE:    saveEdit(); break;
@@ -383,8 +396,21 @@ void UITask::handleKey(uint8_t key) {
       else typeKey(_input, inputLimit() + 1, key);
       return;
 
+    case Screen::CONSOLE:
+      if (key == KB_ENTER) { if (_command[0] && manageSend(_command)) _command[0] = 0; _scroll = 0; }
+      else if (key == KB_UP) scrollBy(48);
+      else if (key == KB_DOWN) scrollBy(-48);
+      else if (key == KB_LEFT) back();
+      else typeKey(_command, sizeof(_command), key);
+      return;
+
+    case Screen::MANAGE:
+      if (key == KB_LEFT) { back(); return; }
+      if (key == KB_ENTER && !_mg.in) { onSetting(S_M_PASSWORD); return; }
+      break;
+
     case Screen::EDIT: {
-      size_t size = _edit == S_PASSWORD ? sizeof(_prefs->wifi_pwd) : _edit == S_SSID ? sizeof(_prefs->wifi_ssid)
+      size_t size = _edit == S_M_PASSWORD || _edit == S_M_VALUE ? manageEditSize() : _edit == S_PASSWORD ? sizeof(_prefs->wifi_pwd) : _edit == S_SSID ? sizeof(_prefs->wifi_ssid)
                   : _edit == S_REGION ? sizeof(_prefs->default_scope_name) : _edit == S_CH_KEY ? 33
                   : _edit == S_CH_HASHTAG || _edit == S_CH_JOIN || _edit == S_CH_CREATE ? sizeof(_channel_name) : sizeof(_prefs->node_name);
       if (key == KB_ENTER) saveEdit();
@@ -437,7 +463,7 @@ void UITask::onSetting(int id) {
       go(Screen::EDIT);
       break;
 
-    case S_CH_HASHTAG: case S_CH_JOIN: case S_CH_KEY: case S_CH_CREATE:
+    case S_M_PASSWORD: case S_CH_HASHTAG: case S_CH_JOIN: case S_CH_KEY: case S_CH_CREATE:
       _edit = id;
       strcpy(_edit_text, id == S_CH_HASHTAG ? "#" : "");
       go(Screen::EDIT);
@@ -472,7 +498,7 @@ void UITask::onSetting(int id) {
       if (_led_dm) _leds.pulse(MESSAGE_LIGHT, 4000);   // show what it looks like
       break;
 
-    case S_RESTART: case S_FACTORY_RESET:
+    case S_RESTART: case S_FACTORY_RESET: case S_M_REBOOT: case S_M_OTA: case S_M_REPEAT:
       _confirm = id;
       _modal = Modal::CONFIRM;
       break;
@@ -568,6 +594,13 @@ void UITask::saveChannelEdit() {
 
 void UITask::saveEdit() {
   if (_edit == S_CH_HASHTAG || _edit == S_CH_JOIN || _edit == S_CH_KEY || _edit == S_CH_CREATE) { saveChannelEdit(); return; }
+  if (_edit == S_M_PASSWORD) {
+    manageLogin(_edit_text);
+    memset(_edit_text, 0, sizeof(_edit_text));
+    go(Screen::MANAGE);
+    return;
+  }
+  if (_edit == S_M_VALUE) { manageSaveValue(); return; }
   if (_edit == S_REGION) {
     the_mesh.setDefaultScope(_edit_text);
   } else {
@@ -644,6 +677,8 @@ void UITask::onSheet(int item) {
   ContactInfo* live = _sheet.is_channel ? nullptr : the_mesh.lookupContactByPubKey(_sheet.key, sizeof(_sheet.key));
   if (item == I_OPEN) {
     openChat(_sheet);
+  } else if (item == I_MANAGE) {
+    openManage(_sheet);
   } else if (item == I_SHARE) {
     _qr_channel = true;
     go(Screen::QR);
@@ -668,6 +703,7 @@ void UITask::onSheet(int item) {
 
 void UITask::onConfirm() {
   _modal = Modal::NONE;
+  if (_confirm == S_M_REBOOT || _confirm == S_M_OTA || _confirm == S_M_REPEAT) { manageConfirmed(); return; }
   if (_confirm == S_RESTART) ESP.restart();
   if (_confirm == S_FACTORY_RESET) {
     the_mesh.factoryReset();

@@ -3,8 +3,10 @@
 #include <Arduino.h>
 #include <M5Unified.h>
 #include <helpers/ESP32Board.h>
+#include "BaseCharger.h"
 
 class CoreS3Board : public ESP32Board {
+  BaseCharger _base_charger;
 public:
   void begin() {
     ESP32Board::begin();
@@ -24,6 +26,21 @@ public:
     if (!(M5.Power.Axp2101.readRegister8(0x00) & 0x08)) return 0;
     int mv = M5.Power.getBatteryVoltage();
     return mv > 2500 ? mv : 0;
+  }
+
+  enum PowerState : uint8_t { ON_BATTERY, PLUGGED_IN, CHARGING, CHARGED, ON_BASE_CHARGER };
+  // of the battery, ON_BATTERY if there is none. Call once per second, the magnetic charger is recognised over time
+  PowerState getPowerState() {
+    uint8_t s = M5.Power.Axp2101.readRegister8(0x00);   // AXP2101 status 1: bit 5 = USB power good, bit 3 = battery present
+    if ((s & 0x28) == 0x08) {   // battery, no USB
+      int mv = 0;
+      for (int i = 0; i < 4; i++) mv += M5.Power.getBatteryVoltage();
+      return _base_charger.update(mv / 4) ? ON_BASE_CHARGER : ON_BATTERY;
+    }
+    _base_charger.reset();
+    if ((s & 0x28) != 0x28) return ON_BATTERY;
+    if (M5.Power.Axp2101.isCharging()) return CHARGING;
+    return (M5.Power.Axp2101.readRegister8(0x01) & 7) == 4 ? CHARGED : PLUGGED_IN;   // status 2, bits 2-0: 4 = charge done
   }
 
   const char* getManufacturerName() const override { return "M5Stack CoreS3"; }

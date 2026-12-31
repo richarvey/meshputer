@@ -14,6 +14,10 @@ public:
     virtual void onChannelDataRecv(mesh::Packet *pkt, const mesh::GroupChannel &channel, uint16_t data_type,
                                     const uint8_t *data, size_t data_len) { }
     virtual void onACKRecv(uint32_t ack_crc) { }
+    // answers of a remote node (repeater, room server, sensor) that is managed from the device itself
+    virtual void onLoginResult(const ContactInfo &contact, bool ok, bool is_admin) { }
+    virtual void onStatusRecv(const ContactInfo &contact, const uint8_t* data, uint8_t len) { }
+    virtual bool onCommandReply(const ContactInfo &contact, const char* text) { return false; /* not ours, pass on to the app */ }
     virtual uint8_t onUnhandledRequest(const ContactInfo &contact, uint32_t sender_timestamp, const uint8_t *data,
                                         uint8_t len, uint8_t *reply) { return 0; /* unknown request type */ }
     virtual bool onUnhandledResponse(const ContactInfo &from, uint32_t tag, const uint8_t* data, uint8_t len) { return false; /* not handled */ }

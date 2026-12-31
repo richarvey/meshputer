@@ -80,6 +80,29 @@ void UIRemote::loop(UITask& ui) {
         Serial.printf("deleted %d, %d left, ", n, the_mesh.getNumContacts());
         break;
       }
+      case 'A': {
+        ContactInfo* c = the_mesh.lookupContactByPubKey(ui._mg.node.key, sizeof(ui._mg.node.key));
+        if (c == nullptr) { Serial.print("nothing managed, "); break; }
+        if (a < 2) ui.onLoginResult(*c, true, a == 1);
+        if (a == 2) {
+          uint8_t st[56] = {0};
+          uint16_t mv = 4012; int16_t noise = -117, rssi = -84, snr4 = 31;
+          uint32_t n[4] = { 48213, 21077, 9120, 432000 + 7300 };
+          memcpy(st, &mv, 2); memcpy(st + 4, &noise, 2); memcpy(st + 6, &rssi, 2); memcpy(st + 8, n, 16); memcpy(st + 42, &snr4, 2);
+          ui.onStatusRecv(*c, st, sizeof(st));
+        }
+        if (a == 3) {
+          char reply[180];
+          snprintf(reply, sizeof(reply), "%02X|%s", ui._mg.tag, line + 4);
+          for (char* p = reply; *p; p++) if (*p == '~') *p = '\n';
+          Serial.printf("taken %d, ", ui.onCommandReply(*c, reply));
+        }
+        break;
+      }
+      case 'V':
+        Serial.printf("battery %d mV %d%%, power state %d, status %02x %02x, ", ui.getBattMilliVolts(), ui._batt, ui._power,
+          M5.Power.Axp2101.readRegister8(0x00), M5.Power.Axp2101.readRegister8(0x01));
+        break;
       case 'P':
         the_mesh.getNodePrefs()->tx_power_dbm = constrain(a, 0, MAX_LORA_TX_POWER);
         radio_driver.setTxPower(the_mesh.getNodePrefs()->tx_power_dbm);
