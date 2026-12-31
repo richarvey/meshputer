@@ -169,6 +169,11 @@ bool UITask::onCommandReply(const ContactInfo& contact, const char* text) {
   if (item < 0) {
     if (strncmp(text, "password now", 12) == 0) text = "OK - password changed";
     log(text, false);
+    updateNodeReady(text);
+    if (_screen == Screen::UPDATE && strstr(text, "http")) {
+      toast(C_RED, _mg.node.name, "It has no nRF52 and is updated over its own WiFi");
+      return true;
+    }
     if (_screen == Screen::CONSOLE) return true;
     char line[UI_TEXT_LEN];
     plainText(line, sizeof(line), text);
@@ -285,7 +290,9 @@ void UITask::manageConfirmed() {
     strcpy(_mg.new_value, on ? "off" : "on");
     manageSend(on ? "set repeat off" : "set repeat on", MS_REPEAT, true);
   } else if (_confirm == S_M_OTA) {
-    if (manageSend("start ota")) go(Screen::CONSOLE);
+    if (!manageSend("start ota")) return;
+    if (_up.zip) go(Screen::UPDATE);   // firmware is chosen already: it appears there
+    else go(Screen::CONSOLE);
   } else if (manageSend("reboot")) {
     _mg.waiting = ManagedNode::IDLE;   // it restarts without a reply
     _mg.tag_open = false;
@@ -301,7 +308,7 @@ void UITask::manageConfirmText(char* q, size_t size, const char*& detail, const 
     yes = "Reboot";
   } else if (_confirm == S_M_OTA) {
     snprintf(q, size, "Update mode?");
-    detail = "It stops working until updated on site, or rebooted";
+    detail = "It stops repeating until it is updated or restarted";
     yes = "Start";
   } else {
     bool on = strcmp(_mg.values[MS_REPEAT], "on") == 0;

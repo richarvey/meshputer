@@ -134,6 +134,7 @@ void UITask::loop() {
   if (_toast.until && now > _toast.until) { _toast.until = 0; _dirty = true; }
 
   manageLoop(now);
+  updateLoop(now);
 
   if ((int32_t)(now - _next_power) >= 0) {   // often: plugging in should show at once
     _next_power = now + 1000;
@@ -164,6 +165,7 @@ void UITask::loop() {
 // ------------------------------------------------ navigation ------------------------------------------------
 
 void UITask::go(Screen s) {
+  if (updateBusy()) return;   // the update stays in view until it is finished
   if (_screen == Screen::HOME && s != Screen::HOME) _home_scroll = _scroll;
   if (_screen == Screen::MANAGE) _manage_scroll = _scroll;
   _scroll = s == Screen::HOME ? _home_scroll : s == Screen::MANAGE ? _manage_scroll : 0;
@@ -176,6 +178,7 @@ void UITask::go(Screen s) {
 }
 
 void UITask::setTab(Tab t) {
+  if (updateBusy()) return;
   if (t != _tab) _filter[0] = 0;
   _tab = t;
   _home_scroll = 0;
@@ -189,13 +192,17 @@ void UITask::back() {
   else if (_osk) _osk = false;
   else if (_screen == Screen::CHAT && _reply_to[0] && !_input[0]) _reply_to[0] = 0;
   else if (_screen == Screen::CONSOLE || (_screen == Screen::EDIT && (_edit == S_M_PASSWORD || _edit == S_M_VALUE))) go(Screen::MANAGE);
+  else if (_screen == Screen::UPDATE) updateBack();
+  else if (_screen == Screen::APPS) { }
   else if (_screen != Screen::HOME) go(Screen::HOME);
   else if (_filter[0]) { _filter[0] = 0; _list_dirty = true; }
   else if (_tab != Tab::CHATS) setTab(Tab::CHATS);
+  else go(Screen::APPS);
   _dirty = true;
 }
 
 void UITask::openChat(const Conv& c) {
+  if (updateBusy()) return;
   if (!(c == _chat)) _input[0] = _reply_to[0] = 0;
   _chat = c;
   markRead(c);
@@ -304,7 +311,8 @@ void UITask::onSwipe(int dx) {
     return;
   }
   int t = (int)_tab + (dx < 0 ? 1 : -1);
-  if (t >= 0 && t <= (int)Tab::SETTINGS) setTab((Tab)t);
+  if (t < 0) go(Screen::APPS);
+  else if (t <= (int)Tab::SETTINGS) setTab((Tab)t);
 }
 
 void UITask::onHold(const Zone& z) {
@@ -339,6 +347,9 @@ void UITask::onTap(const Zone& z) {
     }
     case A_SETTING: onSetting(z.arg); break;
     case A_MANAGE:  manageTap(z.arg); break;
+    case A_APPS:    _osk = false; go(Screen::APPS); break;
+    case A_APP:     openApp(z.arg); break;
+    case A_UPDATE:  updateTap(z.arg); break;
     case A_PICK:    onPick(z.arg); break;
     case A_SHEET:   onSheet(z.arg); break;
     case A_SAVE:    saveEdit(); break;
@@ -403,6 +414,15 @@ void UITask::handleKey(uint8_t key) {
       else if (key == KB_LEFT) back();
       else typeKey(_command, sizeof(_command), key);
       return;
+
+    case Screen::APPS:
+      if (key == KB_LEFT || key == KB_UP) _app = 0;
+      else if (key == KB_RIGHT || key == KB_DOWN) _app = 1;
+      else if (key == KB_TAB) _app ^= 1;
+      else if (key == KB_ENTER) openApp(_app);
+      return;
+
+    case Screen::UPDATE: updateKey(key); return;
 
     case Screen::MANAGE:
       if (key == KB_LEFT) { back(); return; }
@@ -498,7 +518,7 @@ void UITask::onSetting(int id) {
       if (_led_dm) _leds.pulse(MESSAGE_LIGHT, 4000);   // show what it looks like
       break;
 
-    case S_RESTART: case S_FACTORY_RESET: case S_M_REBOOT: case S_M_OTA: case S_M_REPEAT:
+    case S_RESTART: case S_FACTORY_RESET: case S_M_REBOOT: case S_M_OTA: case S_M_REPEAT: case S_U_START:
       _confirm = id;
       _modal = Modal::CONFIRM;
       break;
@@ -704,6 +724,7 @@ void UITask::onSheet(int item) {
 void UITask::onConfirm() {
   _modal = Modal::NONE;
   if (_confirm == S_M_REBOOT || _confirm == S_M_OTA || _confirm == S_M_REPEAT) { manageConfirmed(); return; }
+  if (_confirm == S_U_START) { updateConfirmed(); return; }
   if (_confirm == S_RESTART) ESP.restart();
   if (_confirm == S_FACTORY_RESET) {
     the_mesh.factoryReset();
