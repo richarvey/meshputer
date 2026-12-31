@@ -43,6 +43,7 @@ Use either one on its own with its screen and keyboard, from a browser through t
 | Manual radio setup | On the device or in the web app | TX power on the device, the rest in the web app |
 | Add channels | In the web app or a MeshCore app | On the device too, and share them by QR code |
 | Manage repeaters | In the web app | On the device too |
+| Update repeater firmware | No | Over Bluetooth, from an SD card (nRF52 repeaters) |
 | Reply to or privately message the sender of a channel message | Reply in the web app | On the device |
 | Light for private messages | No | LEDs on the base pulse blue |
 | Clock | Set by the MeshCore app, web app or GPS | Set by the MeshCore app or web app, and over the internet when on WiFi |
@@ -191,6 +192,8 @@ These were taken before the home screens were reorganised, so the bottom bar loo
 
 ## Using the CoreS3
 
+The CoreS3 starts with the app menu: **MeshCore** and **Firmware Updater**. MeshCore keeps running whichever app is open, so messages still arrive. To return to the menu, tap the four squares at the top left, or press Esc in the chat list.
+
 | Tab | Shows |
 |-----|-------|
 | Chats | Channels, rooms, favourites and everyone you have exchanged messages with |
@@ -218,6 +221,22 @@ Everything can be done by touch. These keys on the Faces keyboard work too:
 | Enter | Open / send / confirm |
 | Sym + 0 (Esc) | Back |
 | Any letter | Search the list |
+
+### Firmware Updater
+
+Puts new MeshCore firmware on a repeater over Bluetooth, without taking it down or connecting a cable. It works with **nRF52** repeaters, such as the RAK4631, Heltec T114 and T-Echo. Repeaters with an ESP32, such as the Heltec V3, are updated over their own WiFi instead and do not show up here.
+
+1. Copy the repeater's `.zip` file from the [MeshCore releases](https://github.com/meshcore-dev/MeshCore/releases) to a microSD card (FAT32) and put it in the CoreS3.
+2. Open **Firmware Updater** and choose the file. It is checked for damage first.
+3. Put the repeater in update mode: under **Nodes**, log in to it as admin, then choose **Firmware update mode**. If you do this after choosing the file, you come straight back to the updater.
+4. Stay within a few metres, choose the repeater in the list and tap **Update**. Keep both devices on until it is finished.
+
+Good to know:
+
+- The repeater's old firmware is erased first. If the update is interrupted, the repeater does not work until an update succeeds. It keeps waiting for one, so go closer and try again.
+- **Make sure the file is for your board.** The updater warns when the names do not match, but it cannot always tell. The wrong firmware can only be repaired with a USB cable.
+- Try it first on a repeater you can reach with a cable. MeshCore recommends the [OTAFIX bootloader](https://blog.meshcore.io/2026/04/06/otafix-bootloader) for repeaters that are hard to get to.
+- A MeshCore app connected to the CoreS3 over Bluetooth is disconnected while the updater looks for repeaters and during the update.
 
 ## Web app
 

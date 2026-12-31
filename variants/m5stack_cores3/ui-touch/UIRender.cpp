@@ -121,6 +121,9 @@ void UITask::icon(int x, int y, int which, uint16_t c) {
       _g->drawWideLine(x - 6, y, x + 6, y, 1.2f, c);
       _g->drawWideLine(x, y - 6, x, y + 6, 1.2f, c);
       break;
+    case IC_APPS:
+      for (int i = 0; i < 4; i++) _g->fillSmoothRoundRect(x - 8 + (i & 1) * 10, y - 8 + (i >> 1) * 10, 7, 7, 2, c);
+      break;
     case IC_CHECK:
       _g->drawWideLine(x - 5, y, x - 1, y + 4, 1.3f, c);
       _g->drawWideLine(x - 1, y + 4, x + 6, y - 4, 1.3f, c);
@@ -200,6 +203,8 @@ void UITask::render() {
     case Screen::INFO: renderInfo(); break;
     case Screen::MANAGE:  renderManage(); break;
     case Screen::CONSOLE: renderConsole(); break;
+    case Screen::APPS:    renderApps(); break;
+    case Screen::UPDATE:  renderUpdate(); break;
   }
 
   if (_modal == Modal::SHEET) renderSheet();
@@ -268,7 +273,12 @@ void UITask::renderHeader(const char* title, const char* subtitle, bool back) {
     zone(0, 0, 48, HEADER_H + 4, A_BACK);
     x = 40;
   }
+  if (_screen == Screen::APPS) right = renderStatus();
   if (_screen == Screen::HOME) {
+    if (pressed(A_APPS)) _g->fillRect(0, 0, 36, HEADER_H, mix(c, C_WHITE, 60));
+    icon(18, HEADER_H / 2, IC_APPS, C_WHITE);
+    zone(0, 0, 40, HEADER_H + 2, A_APPS);
+    x = 38;
     right = renderStatus();
     if (_tab != Tab::SETTINGS) {
       right -= 28;
@@ -908,6 +918,10 @@ void UITask::renderConfirm() {
     yes = "Erase";
   } else if (_confirm == S_M_REBOOT || _confirm == S_M_OTA || _confirm == S_M_REPEAT) {
     manageConfirmText(q, sizeof(q), detail, yes);
+  } else if (_confirm == S_U_START) {
+    snprintf(q, sizeof(q), "Update %s?", updateNodeName(_up.target));
+    detail = DfuPackage::matchBoard(_up.board, _up.target.name) == DfuPackage::DIFFERENT ? "Wrong board? Then it needs a USB cable to recover" : "Its old firmware is erased first";
+    yes = "Update";
   } else {
     snprintf(q, sizeof(q), "Delete %s?", _sheet.name);
     detail = _sheet.is_channel ? "You need its key to join again" : "It comes back with its next advert";
@@ -918,7 +932,7 @@ void UITask::renderConfirm() {
   text(W / 2, 86, q, C_WHITE, TITLE, W - 60, textdatum_t::middle_center);
   text(W / 2, 110, detail, MUTED, SMALL, W - 50, textdatum_t::middle_center);
   button(30, 130, 125, 38, "Cancel", C_RAISED, A_DISMISS);
-  button(165, 130, 125, 38, yes, _confirm == S_RESTART ? accent() : C_RED, A_CONFIRM);
+  button(165, 130, 125, 38, yes, _confirm == S_RESTART || _confirm == S_U_START ? accent() : C_RED, A_CONFIRM);
 }
 
 void UITask::renderToast() {

@@ -99,6 +99,64 @@ void UIRemote::loop(UITask& ui) {
         }
         break;
       }
+      case 'U': {   // screens of the updater without card, node or update: step, phase, percent, which nodes
+        auto& u = ui._up;
+        if (a < 0) { u = {}; ui.go(Screen::APPS); break; }
+        static const char* const names[] = { "Heltec_t114_repeater-v1.19.0-a292187.zip", "RAK_4631_repeater-v1.19.0-a292187.zip", "t1000e_companion_radio_ble-v1.19.0-a292187.zip", "older" };
+        if (u.files == nullptr) u.files = (SdCard::Entry*)ps_calloc(FirmwareUpdate::MAX_FILES, sizeof(SdCard::Entry));
+        u.fake = true;
+        strcpy(u.folder, "/");
+        for (int i = 0; i < 4; i++) { u.files[i].folder = i == 3; strcpy(u.files[i].name, names[i]); }
+        u.no_card = y == 9;
+        u.num_files = u.no_card ? 0 : 4;
+        DfuPackage::parseName(names[y == 2 ? 0 : 1], u.board, u.role, u.version, sizeof(u.board));
+        u.package.firmware_len = 477596;
+        u.num_nodes = y == 1 ? 0 : 2;
+        for (int i = 0; i < 2; i++) {
+          const uint8_t addr[6] = { 0xC0, 0xFF, 0xEE, 1, 2, (uint8_t)(3 + i) };
+          memcpy(u.nodes[i].addr, addr, 6);
+          u.nodes[i].rssi = i ? -80 : -55;
+          u.nodes[i].bootloader = i == 1;
+          strcpy(u.nodes[i].name, i ? "AdaDFU" : "RAK4631_OTA");
+        }
+        u.target = u.nodes[0];
+        u.phase = (BleUpdater::Phase)b;
+        u.sent = u.package.firmware_len / 100 * x;
+        u.seconds = x * 13 / 10;
+        u.error = "The connection was lost";
+        u.erased = true;
+        ui._screen = Screen::UPDATE;
+        ui.updateStep(a);
+        break;
+      }
+      case 'Z': {   // a firmware file sent over USB instead of from the SD card: size and name, followed by the file
+        auto& u = ui._up;
+        ui.updateFree();
+        char name[sizeof(u.file)] = "";
+        sscanf(line + 1, "%*d %95s", name);
+        u.fake = false;
+        u.zip = (uint8_t*)ps_malloc(a);
+        size_t got = 0;
+        for (uint32_t t = millis(); u.zip && got < (size_t)a && millis() - t < 3000; ) {
+          int n = Serial.available();
+          if (n <= 0) continue;
+          size_t before = got;
+          got += Serial.read(u.zip + got, min<size_t>(n, a - got));
+          if (got / 192 != before / 192) Serial.write('.');   // ready for the next 192 bytes, the buffer is small
+          t = millis();
+        }
+        const char* error = got == (size_t)a ? SdCard::check(u.zip, a, u.package) : "incomplete";
+        Serial.printf("%u bytes, %s, ", (unsigned)got, error ? error : "good");
+        if (error) { ui.updateFree(); break; }
+        DfuPackage::parseName(name, u.board, u.role, u.version, sizeof(u.board));
+        ui._screen = Screen::UPDATE;
+        ui.updateStep(FirmwareUpdate::NODES);
+        break;
+      }
+      case 'Q':     // progress of an update
+        Serial.printf("step %d phase %d nodes %d sent %u secs %u erased %d heap %u error '%s', ", ui._up.step, (int)ui._ble.phase(), ui._up.num_nodes,
+          (unsigned)ui._ble.sent(), (unsigned)ui._ble.seconds(), ui._ble.erased(), (unsigned)ESP.getFreeHeap(), ui._ble.error());
+        break;
       case 'V':
         Serial.printf("battery %d mV %d%%, power state %d, status %02x %02x, ", ui.getBattMilliVolts(), ui._batt, ui._power,
           M5.Power.Axp2101.readRegister8(0x00), M5.Power.Axp2101.readRegister8(0x01));

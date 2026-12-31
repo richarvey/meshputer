@@ -5,6 +5,8 @@
 #include "../CoreS3Display.h"
 #include "../CoreS3Keyboard.h"
 #include "../CoreS3Leds.h"
+#include "../updater/BleUpdater.h"
+#include "../updater/SdCard.h"
 
 /**
  *  Touch and colour UI for the M5Stack CoreS3 (320x240), also usable from the Faces keyboard.
@@ -69,17 +71,47 @@ struct ManagedNode {
   char note[64];             // what went wrong last
 };
 
+// new firmware for a repeater, see UIApps.cpp
+struct FirmwareUpdate {
+  static const int MAX_FILES = 100;
+  enum : uint8_t { FILES, NODES, READY, RUN } step;
+  char folder[160];
+  SdCard::Entry* files;
+  int num_files;
+  bool no_card, no_radio;
+  char note[32];             // shown instead of the screen while the SD card is read
+  // the chosen file
+  uint8_t* zip;
+  DfuPackage package;        // parts of it, points into zip
+  char file[96], board[48], role[48], version[48];
+  // nodes in update mode
+  BleUpdater::Device nodes[BleUpdater::MAX_DEVICES], target;
+  int num_nodes;
+  bool known;                // mac and mac_name are those of a node put in update mode from here
+  uint8_t mac[6];
+  char mac_name[32];
+  // as last seen by the UI
+  BleUpdater::Phase phase;
+  uint32_t sent, seconds;
+  bool erased;
+  const char* error;
+  bool bluetooth;            // lent to the updater
+  bool fake;                 // for test pictures
+  uint32_t next, drawn;
+};
+
 struct LogLine { char text[UI_TEXT_LEN]; bool ours; };
 #define UI_MAX_LOG   60
 
-enum class Screen : uint8_t { HOME, CHAT, EDIT, PICK, QR, INFO, MANAGE, CONSOLE };
+enum class Screen : uint8_t { HOME, CHAT, EDIT, PICK, QR, INFO, MANAGE, CONSOLE, APPS, UPDATE };
 enum class Tab : uint8_t { CHATS, CONTACTS, NODES, SETTINGS };
 enum class Modal : uint8_t { NONE, SHEET, CONFIRM, MESSAGE };
 
 // what a tap on a zone does
 enum Act : uint8_t {
   A_NONE, A_TAB, A_ROW, A_BACK, A_SEND, A_FIELD, A_KEY, A_SETTING, A_PICK, A_SLIDER, A_SHEET, A_MORE, A_SEARCH,
-  A_SAVE, A_DISMISS, A_CONFIRM, A_TOAST, A_MESSAGE, A_REPLY, A_DIRECT, A_CANCEL_REPLY, A_ADD_CHANNEL, A_MANAGE
+  A_SAVE, A_DISMISS, A_CONFIRM, A_TOAST, A_MESSAGE, A_REPLY, A_DIRECT, A_CANCEL_REPLY, A_ADD_CHANNEL, A_MANAGE,
+  A_APPS, A_APP, A_UPDATE
 };
 
 enum Setting : uint8_t {
@@ -87,6 +119,7 @@ enum Setting : uint8_t {
   S_RESTART, S_BRIGHTNESS, S_ACCENT, S_TIMEOUT, S_TIMEZONE, S_SND_DM, S_SND_CHANNEL, S_SND_MENTION, S_VOLUME, S_LEDS, S_INFO,
   S_CHANNEL, S_CH_HASHTAG, S_CH_JOIN, S_CH_KEY, S_CH_CREATE,   // steps of adding a channel, not in the settings list
   S_M_PASSWORD, S_M_VALUE, S_M_REBOOT, S_M_OTA, S_M_REPEAT,    // managing another node
+  S_U_START,                                                   // updating the firmware of a node
   S_FACTORY_RESET
 };
 
@@ -105,7 +138,8 @@ class UITask : public AbstractUITask {
   const char* _build_date = "";
 
   // navigation
-  Screen _screen = Screen::HOME;
+  Screen _screen = Screen::APPS;
+  uint8_t _app = 0;                             // last opened
   Tab _tab = Tab::CHATS;
   Modal _modal = Modal::NONE;
   uint8_t _edit = 0, _pick = 0, _confirm = 0;   // Setting being edited / picked, action to confirm
@@ -144,6 +178,8 @@ class UITask : public AbstractUITask {
   LogLine* _log = nullptr;
   int _num_log = 0;
   char _command[120] = {0};                                  // being typed in the console
+  BleUpdater _ble;
+  FirmwareUpdate _up = {};
 
   // status
   struct { char title[32]; char text[UI_TEXT_LEN]; uint16_t color; uint32_t until; bool has_conv; Conv conv; } _toast = {};
@@ -203,6 +239,24 @@ class UITask : public AbstractUITask {
   void manageConfirmText(char* q, size_t size, const char*& detail, const char*& yes) const;
   void renderManage();
   void renderConsole();
+
+  // ---- UIApps.cpp
+  void openApp(int app);
+  void renderApps();
+  void updateFree();
+  void updateReadCard();
+  void updateOpenFile(int i);
+  void updateStep(uint8_t step);
+  void updateLoop(uint32_t now);
+  void updateNodeReady(const char* reply);
+  const char* updateNodeName(const BleUpdater::Device& d) const;
+  bool updateBusy() const;
+  void updateBack();
+  void updateTap(int id);
+  void updateConfirmed();
+  void updateKey(uint8_t key);
+  void updateFileTitle(char* dest, size_t size) const;
+  void renderUpdate();
 
   void typeKey(char* buf, size_t size, uint8_t key);
   size_t inputLimit() const;
