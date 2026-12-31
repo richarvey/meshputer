@@ -128,6 +128,13 @@ private:
     
     // Deletion tracking (to prevent repeated deletions on key hold)
     bool _delete_processed;
+
+    // "Delete ...?" box over a list. Remembers the entry itself: the list may be re-sorted meanwhile
+    bool _show_delete_confirm;
+    bool _delete_yes;              // Yes is selected
+    bool _delete_is_channel;
+    uint8_t _delete_key[PUB_KEY_SIZE];   // public key of the contact / secret of the channel
+    char _delete_name[32];
     
     // Settings icon selection
     bool _settings_selected;
@@ -198,7 +205,10 @@ private:
     int buildHomeList(HomeEntry* out);
     bool isFavChannel(int mesh_idx) const;
     void toggleFavourite();
-    void deleteSelectedEntry();
+    void askDeleteSelectedEntry();
+    void deletePendingEntry();
+    void renderDeleteConfirm();
+    void renderYesNoBar(bool yes);
     void reselectHomeEntry(const HomeEntry* target);
     void showNote(const char* title, const char* text);
     void playBeep(int kind);
