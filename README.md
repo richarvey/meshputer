@@ -1,6 +1,11 @@
 # Meshputer
 
-Standalone [MeshCore](https://github.com/meshcore-dev/MeshCore) messenger firmware for the **M5Stack Cardputer-Adv** with the **Cap LoRa-1262**, and for the **M5Stack CoreS3** with a LoRa module and a Faces keyboard. Use it on its own with its keyboard and screen, from a browser through the web app it serves over WiFi, or as a companion radio for the MeshCore apps over Bluetooth, WiFi or USB.
+Standalone [MeshCore](https://github.com/meshcore-dev/MeshCore) messenger firmware for two M5Stack devices:
+
+- **Cardputer-Adv** with the Cap LoRa-1262: pocket size, used with its keyboard
+- **CoreS3** with a LoRa module and a Faces keyboard: a colour touch screen as well as a keyboard
+
+Use either one on its own with its screen and keyboard, from a browser through the web app it serves over WiFi, or as a companion radio for the MeshCore apps over Bluetooth, WiFi or USB.
 
 ![Cardputer-Adv with the Cap LoRa-1262](docs/images/Imagecardp.png)
 
@@ -8,8 +13,8 @@ Standalone [MeshCore](https://github.com/meshcore-dev/MeshCore) messenger firmwa
 - [Hardware](#hardware)
 - [Install](#install)
 - [First setup](#first-setup)
-- [Using the Cardputer](#using-the-cardputer)
-- [M5Stack CoreS3](#m5stack-cores3)
+- [Using the Cardputer-Adv](#using-the-cardputer-adv)
+- [Using the CoreS3](#using-the-cores3)
 - [Web app](#web-app)
 - [MeshCore apps and USB](#meshcore-apps-and-usb)
 - [Building from source](#building-from-source)
@@ -17,63 +22,105 @@ Standalone [MeshCore](https://github.com/meshcore-dev/MeshCore) messenger firmwa
 
 ## Features
 
-**On the device**
-- Direct messages, channels and room servers, with chat bubbles and message pop-ups
-- Separate screens for Contacts, Rooms, Channels, Favourites and Repeaters, with type-to-search
-- Favourites for contacts, rooms, repeaters and channels
-- Optional beeps for direct messages, channel messages and mentions, with volume control
-- Large pairing PIN screen and battery level in the header
-- Radio presets, manual radio setup, regions, GPS, 18 colour themes
-
-**Web app (served by the Cardputer over WiFi)**
-- Chat with `@mentions`, hop counts, signal quality and a count of repeats heard for your channel messages
-- Remote management of repeaters, room servers and sensors, including starting OTA updates
-- Full device settings: name, position and GPS, radio, region, channels
-
-**Mesh core**
-- In sync with MeshCore `companion-v1.19.0` (companion protocol 14): regions, multi-byte path hashes, current radio presets
+**On both devices**
+- Direct messages, channels and room servers, with chat bubbles
+- Favourites, and type-to-search in lists
+- Radio presets and regions
+- Optional sounds for direct messages, channel messages and mentions, with volume control
+- QR code to share your contact
+- [Web app](#web-app) for chat, device settings and remote management of repeaters, room servers and sensors
 - Works with the official MeshCore apps over Bluetooth, WiFi (TCP) and USB
+- In sync with MeshCore `companion-v1.19.0` (companion protocol 14): regions, multi-byte path hashes, current radio presets
+
+**Where they differ**
+
+| | Cardputer-Adv | CoreS3 |
+|---|---|---|
+| Controls | Keyboard | Touch screen and keyboard, also an on-screen keyboard |
+| Look | 18 colour themes | 7 accent colours |
+| Radio | SX1262 on the Cap LoRa-1262 | RAK3172 on the LoRaWAN-EU868 module |
+| GPS | Yes, on the Cap | No |
+| Manual radio setup | On the device or in the web app | TX power on the device, the rest in the web app |
+| Add channels | In the web app or a MeshCore app | On the device too, and share them by QR code |
+| Manage repeaters | In the web app | On the device too |
+| Reply to or privately message the sender of a channel message | Reply in the web app | On the device |
+| Light for private messages | No | LEDs on the base pulse blue |
+| Clock | Set by the MeshCore app, web app or GPS | Set by the MeshCore app or web app, and over the internet when on WiFi |
 
 ## Hardware
 
-For the CoreS3, see [M5Stack CoreS3](#m5stack-cores3).
+### Cardputer-Adv
 
 - [M5Stack Cardputer-Adv](https://shop.m5stack.com/products/m5stack-cardputer-adv-version-esp32-s3)
 - [M5Stack Cap LoRa-1262](https://docs.m5stack.com/en/cap/Cap_LoRa-1262) (SX1262, 863-870 MHz, with GPS). It plugs straight on; no wiring.
 
+### CoreS3
+
+- M5Stack [CoreS3](https://docs.m5stack.com/en/core/CoreS3)
+- [Module LoRaWAN-EU868](https://docs.m5stack.com/en/module/Module_LoRaWAN-EU868) (M148, with a RAK3172)
+- [Faces Bottom3](https://docs.m5stack.com/en/faces/Faces_Bottom3) base and [Faces Keyboard3](https://docs.m5stack.com/en/faces/Faces_Keyboard3)
+
+The CoreS3 needs some preparation. Do it before you put the stack together, because both switches end up inside it.
+
+1. **LoRa module switches:** turn 2, 7 and 12 **on** and all others **off**.
+2. **LED switch on the Faces Bottom3's circuit board** (marked SELECTION): set it to **Core**. The position marked Core2/CoreS3 connects the LEDs to the pin that resets the LoRa module, and they stay dark.
+3. **LoRa module firmware:** the module must run MeshCore's KISS modem firmware instead of its factory firmware, see below. Until it does, the CoreS3 reports that the radio is missing.
+
+<details>
+<summary>Putting the KISS modem firmware on the LoRa module</summary>
+
+This replaces the factory AT firmware, so save a copy of that first if you may want to go back.
+
+1. Build it from the [MeshCore](https://github.com/meshcore-dev/MeshCore) repository: `pio run -e RAK_3x72_kiss_modem`.
+2. Start the RAK3172's built-in bootloader: connect BOOT0 to 3.3 V (pins 1 and 2 of header JP2 on the module) and reset the module.
+3. Write the firmware to address `0x08000000` over the module's serial port (115200 baud, 8 data bits, even parity, 1 stop bit) with a tool for the STM32 serial bootloader, such as STM32CubeProgrammer, and a 3.3 V USB serial adapter. With the switches set as above, the module receives on the M5-Bus pin of CoreS3 GPIO 17, sends on GPIO 18, and is reset by pulling GPIO 5 low.
+4. Remove the BOOT0 connection and reset the module.
+
+</details>
+
 ## Install
 
-Download the firmware from the [Releases page](https://github.com/richarvey/meshputer/releases). Each release has two files for the Cardputer (the CoreS3 files have `cores3` in their name and do not work on it, see [M5Stack CoreS3](#m5stack-cores3)):
+Download the firmware for your device from the [Releases page](https://github.com/richarvey/meshputer/releases). The files for one device do not work on the other. CoreS3 files are included in releases after v1.19.0; until then, [build it from source](#building-from-source).
 
-| File | Use it for | Flash address |
-|------|------------|---------------|
-| `meshputer-<version>-merged.bin` | First install | `0x0` |
-| `meshputer-<version>.bin` | Updating an existing install | `0x10000` |
+| Device | First install, at `0x0` | Update, at `0x10000` |
+|--------|-------------------------|----------------------|
+| Cardputer-Adv | `meshputer-<version>-merged.bin` | `meshputer-<version>.bin` |
+| CoreS3 | `meshputer-cores3-<version>-merged.bin` | `meshputer-cores3-<version>.bin` |
 
-Connect the Cardputer by USB and flash with [esptool](https://docs.espressif.com/projects/esptool/):
+Connect the device by USB and flash with [esptool](https://docs.espressif.com/projects/esptool/):
 
 ```bash
 # first install
-esptool.py --chip esp32s3 write_flash 0x0 meshputer-<version>-merged.bin
+esptool.py --chip esp32s3 write_flash 0x0 <file>-merged.bin
 
 # update
-esptool.py --chip esp32s3 write_flash 0x10000 meshputer-<version>.bin
+esptool.py --chip esp32s3 write_flash 0x10000 <file>.bin
 ```
 
-If the port is not found, hold the **G0** button while plugging in the USB cable to enter download mode.
+If the port is not found, start download mode:
 
-Contacts, channels, your identity and radio settings are kept by both files. The merged file also resets the on-device UI settings (theme, sounds, favourite channels, Bluetooth on/off), so use the update file when you already have Meshputer installed.
+- **Cardputer-Adv:** hold the **G0** button while plugging in the USB cable.
+- **CoreS3:** hold the reset button until the green LED lights up, then let go.
+
+Contacts, channels, your identity and radio settings are kept by both files. The merged file also resets the on-device UI settings (such as colours and sounds), so use the update file when you already have Meshputer installed.
 
 ## First setup
 
-1. Flash the firmware and attach the Cap LoRa-1262.
-2. Open **Settings** (the ☰ icon, top left) → **Public Info** and set your name.
-3. **Settings → Radio Setup → Choose preset** and pick the preset your local mesh uses. Set the **Region** too if your mesh uses one.
-4. Press **G0** (top right button) to send an advert so others can see you.
+| Step | Cardputer-Adv | CoreS3 |
+|------|---------------|--------|
+| Set your name | **Settings** (the ☰ icon, top left) → **Public Info** | **Settings → Name** |
+| Pick the radio preset your local mesh uses | **Settings → Radio Setup → Choose preset** | **Settings → Preset** |
+| Set the region, if your mesh uses one | **Settings → Radio Setup** | **Settings → Region** |
+| Send an advert so others can see you | Press **G0** (top right button) | **Settings → Advert nearby** or **Advert to whole mesh** |
 
-That is enough to use it standalone. To use the web app, set up WiFi under **Settings → Connectivity**. To use the MeshCore phone app, pair over Bluetooth with the PIN from the PIN screen.
+That is enough to use it standalone. Optional:
 
-## Using the Cardputer
+- **Web app:** switch WiFi on and enter your network under **Settings → Connectivity** on the Cardputer, or directly in **Settings** on the CoreS3. The Cardputer restarts and joins the network when you leave that screen; on the CoreS3, tap **Restart to apply WiFi**. WiFi is 2.4 GHz only.
+- **MeshCore phone app:** pair over Bluetooth with the PIN, which is on the Cardputer's **PIN** screen, or next to Bluetooth in the CoreS3's **Settings**.
+
+The **region** is the default flood scope, e.g. `uk` for `#uk`. Repeaters use it to decide which flood traffic to forward, so use the name your local mesh has agreed. Leave it blank for none.
+
+## Using the Cardputer-Adv
 
 ### Home screens
 
@@ -119,7 +166,6 @@ The arrows are the orange legends on the `;` `.` `,` `/` keys. They work with or
 | Device Info | Name, battery, GPS position, radio settings, uptime |
 
 Notes:
-- **Region** is the default flood scope, e.g. `uk` for `#uk`. Repeaters use it to decide which flood traffic to forward, so use the name your local mesh has agreed. Leave it blank for none.
 - **WiFi** is 2.4 GHz only. Changes are applied when you leave the Connectivity screen: the device restarts and joins the network. The WiFi row then shows the address to open in a browser.
 - In the WiFi name and password editors, hold **Fn** to type the characters on the arrow keys (`;` `,` `.` `/`).
 - A **mention** is a message containing `@[your name]`, which is what the web app and the MeshCore apps send.
@@ -143,48 +189,7 @@ These were taken before the home screens were reorganised, so the bottom bar loo
 
 </details>
 
-## M5Stack CoreS3
-
-The same MeshCore companion with its own touch and colour interface. Bluetooth, WiFi, USB and the [web app](#web-app) work as described for the Cardputer. The PIN is under **Settings**, next to Bluetooth, and the web address next to WiFi.
-
-### What you need
-
-- M5Stack [CoreS3](https://docs.m5stack.com/en/core/CoreS3)
-- [Module LoRaWAN-EU868](https://docs.m5stack.com/en/module/Module_LoRaWAN-EU868) (M148, with a RAK3172)
-- [Faces Bottom3](https://docs.m5stack.com/en/faces/Faces_Bottom3) base and [Faces Keyboard3](https://docs.m5stack.com/en/faces/Faces_Keyboard3). There is an on-screen keyboard too
-
-### Set up the hardware
-
-Do this before you put the stack together, because both switches end up inside it.
-
-1. **LoRa module switches:** turn 2, 7 and 12 **on** and all others **off**.
-2. **LED switch on the Faces Bottom3's circuit board** (marked SELECTION): set it to **Core**. The position marked Core2/CoreS3 connects the LEDs to the pin that resets the LoRa module, and they stay dark.
-3. **LoRa module firmware:** the module must run MeshCore's KISS modem firmware instead of its factory firmware, see below. Until it does, the CoreS3 reports that the radio is missing.
-
-<details>
-<summary>Putting the KISS modem firmware on the LoRa module</summary>
-
-This replaces the factory AT firmware, so save a copy of that first if you may want to go back.
-
-1. Build it from the [MeshCore](https://github.com/meshcore-dev/MeshCore) repository: `pio run -e RAK_3x72_kiss_modem`.
-2. Start the RAK3172's built-in bootloader: connect BOOT0 to 3.3 V (pins 1 and 2 of header JP2 on the module) and reset the module.
-3. Write the firmware to address `0x08000000` over the module's serial port (115200 baud, 8 data bits, even parity, 1 stop bit) with a tool for the STM32 serial bootloader, such as STM32CubeProgrammer, and a 3.3 V USB serial adapter. With the switches set as above, the module receives on the M5-Bus pin of CoreS3 GPIO 17, sends on GPIO 18, and is reset by pulling GPIO 5 low.
-4. Remove the BOOT0 connection and reset the module.
-
-</details>
-
-### Install
-
-| File | Use it for | Flash address |
-|------|------------|---------------|
-| `meshputer-cores3-<version>-merged.bin` | First install | `0x0` |
-| `meshputer-cores3-<version>.bin` | Updating an existing install | `0x10000` |
-
-Flash them with the same `esptool` commands as for the Cardputer. If the port is not found, hold the CoreS3's reset button until the green LED lights up, then let go to enter download mode.
-
-Then open **Settings**, set your name and pick the radio preset your local mesh uses. Send an advert so others can see you.
-
-### Using it
+## Using the CoreS3
 
 | Tab | Shows |
 |-----|-------|
@@ -202,11 +207,28 @@ Then open **Settings**, set your name and pick the radio preset your local mesh 
 - **Message light:** the LEDs on the base pulse blue when a private message arrives, until you touch the screen or a key. Turn it off under **Settings → Alerts**
 - **Clock:** set over the internet when WiFi is connected, and kept while the device is off as long as its clock has power
 
+### Keyboard
+
+Everything can be done by touch. These keys on the Faces keyboard work too:
+
+| Key | Action |
+|-----|--------|
+| Fn + K / M | Up / down: move the selection, scroll a chat |
+| Fn + N / $ | Left / right: previous / next tab. Left also goes back from a chat |
+| Enter | Open / send / confirm |
+| Sym + 0 (Esc) | Back |
+| Any letter | Search the list |
+
 ## Web app
 
-With WiFi connected, open `http://<device address>/` in a browser on the same network and enter the PIN from the Cardputer's **PIN** screen. The page is served by the Cardputer itself; no internet connection or install is needed.
+With WiFi connected, open `http://<device address>/` in a browser on the same network and enter the PIN. The page is served by the device itself; no internet connection or install is needed.
 
-The screenshots below use sample data.
+| | Cardputer-Adv | CoreS3 |
+|---|---|---|
+| Address | Settings → Connectivity, next to WiFi | Settings, next to WiFi |
+| PIN | **PIN** home screen | Settings, next to Bluetooth |
+
+The web app is the same on both devices. The screenshots below use sample data.
 
 ### Chats
 
@@ -216,14 +238,14 @@ The screenshots below use sample data.
 - Click a sender's name to reply with an `@mention`, or type `@` and pick a name. Messages that mention you are highlighted
 - Each received message shows how many hops it took and its SNR
 - Channel messages you send show how many repeats were heard; direct messages show a delivered tick
-- Channel messages typed on the Cardputer's own keyboard appear here too
+- Channel messages typed on the device itself appear here too
 
 ### Nodes and remote management
 
 ![Web app: repeater page with status after logging in](docs/images/web-node.png)
 
 - Every contact grouped by type, with hop count and last-heard time. Groups collapse, and favourites get their own group
-- Star any contact as a favourite. This uses the same flag as the MeshCore apps and the Cardputer's own Favourites screen
+- Star any contact as a favourite. This uses the same flag as the MeshCore apps and the device's own favourites
 - Log in to repeaters, room servers and sensors with the guest or admin password, then view status, change settings, change the admin password, reboot, or run any CLI command from the console
 - **OTA updates**: put a node into update mode (`start ota`). The firmware file cannot travel over the mesh, so you then upload it from within WiFi range of the node (ESP32: join `MeshCore-OTA`, open `http://192.168.4.1/update`) or Bluetooth range (nRF52 DFU)
 
@@ -232,7 +254,7 @@ The screenshots below use sample data.
 ![Web app: device settings with GPS position](docs/images/web-settings.png)
 
 - Name, position, and whether to share position in adverts
-- Use GPS for position, with the live fix shown (coordinates, altitude, satellites)
+- Use GPS for position, with the live fix shown (coordinates, altitude, satellites). Cardputer only, the CoreS3 setup has no GPS
 - Radio preset or manual parameters, TX power, path hash size, region
 - Add and remove channels (public `#hashtag` channels, or private ones with a secret key)
 - Send adverts, reboot
@@ -246,35 +268,40 @@ The screenshots below use sample data.
 
 ## MeshCore apps and USB
 
-- **Bluetooth**: pair from the MeshCore app using the PIN on the PIN screen.
+These work the same on both devices.
+
+- **Bluetooth**: pair from the MeshCore app using the PIN shown on the device.
 - **WiFi**: in the MeshCore app, connect by TCP to the device's IP address, port `5000`.
 - **USB**: plug into a computer and connect with the MeshCore web app (serial connection, Chromium-based browsers) or `meshcore-cli`. Nothing needs enabling on the device. Opening the USB connection restarts the Cardputer, which is normal for this chip.
 
-Because the USB port carries the companion protocol, debug logging over USB is off in this build. See `variants/m5stack_cardputer/CardputerDebug.h` to turn it on for development.
+Because the USB port carries the companion protocol, debug logging over USB is off. For development on the Cardputer, see `variants/m5stack_cardputer/CardputerDebug.h` to turn it on.
 
 ## Building from source
 
 You need [PlatformIO](https://platformio.org/).
 
+| Device | Environment |
+|--------|-------------|
+| Cardputer-Adv | `M5stack_cardputer_cap_lora1262_companion` |
+| CoreS3 | `M5stack_cores3_m148_companion` |
+
 ```bash
 git clone https://github.com/richarvey/meshputer.git
 cd meshputer
-pio run -e M5stack_cardputer_cap_lora1262_companion --target upload
+pio run -e <environment> --target upload
 ```
-
-For the CoreS3, use the environment `M5stack_cores3_m148_companion` instead. `M5stack_cores3_m148_uitest` is a development build that is driven over USB, see `variants/m5stack_cores3/ui-touch/UIRemote.h`.
 
 To produce the single-file image used for first installs:
 
 ```bash
-pio run -e M5stack_cardputer_cap_lora1262_companion --target mergebin
+pio run -e <environment> --target mergebin
 ```
 
-The web app is a single file, `variants/m5stack_cardputer/web/index.html`. It is compressed and embedded into the firmware at build time.
+The device-specific code is in `variants/m5stack_cardputer` and `variants/m5stack_cores3`. The web app is a single file shared by both, `variants/m5stack_cardputer/web/index.html`. It is compressed and embedded into the firmware at build time. `M5stack_cores3_m148_uitest` is a development build of the CoreS3 firmware that is driven over USB, see `variants/m5stack_cores3/ui-touch/UIRemote.h`.
 
 Release versions follow the MeshCore firmware version they are built on.
 
-Every push is built by GitHub Actions (`.github/workflows/build.yml`). Pushing a tag such as `v1.19.0` also publishes a release with the firmware files for both devices.
+Every pull request, and every push to `master`, is built for both devices by GitHub Actions (`.github/workflows/build.yml`). Pushing a tag such as `v1.19.0` also publishes a release with the firmware files for both devices.
 
 ## Credits
 
