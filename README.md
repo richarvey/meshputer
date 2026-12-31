@@ -80,7 +80,7 @@ This replaces the factory AT firmware, so save a copy of that first if you may w
 
 ## Install
 
-Download the firmware for your device from the [Releases page](https://github.com/richarvey/meshputer/releases). The files for one device do not work on the other. CoreS3 files are included in releases after v1.19.0; until then, [build it from source](#building-from-source).
+Download the firmware for your device from the [Releases page](https://github.com/richarvey/meshputer/releases). The files for one device do not work on the other. Release v1.19.0 has files for the Cardputer-Adv only.
 
 | Device | First install, at `0x0` | Update, at `0x10000` |
 |--------|-------------------------|----------------------|
@@ -299,7 +299,7 @@ pio run -e <environment> --target mergebin
 
 The device-specific code is in `variants/m5stack_cardputer` and `variants/m5stack_cores3`. The web app is a single file shared by both, `variants/m5stack_cardputer/web/index.html`. It is compressed and embedded into the firmware at build time. `M5stack_cores3_m148_uitest` is a development build of the CoreS3 firmware that is driven over USB, see `variants/m5stack_cores3/ui-touch/UIRemote.h`.
 
-Release versions follow the MeshCore firmware version they are built on.
+Release versions follow the MeshCore firmware version they are built on. Later releases on the same MeshCore version get a number, such as `v1.19.0-2`.
 
 Every pull request, and every push to `master`, is built for both devices by GitHub Actions (`.github/workflows/build.yml`). Pushing a tag such as `v1.19.0` also publishes a release with the firmware files for both devices.
 
